@@ -305,6 +305,21 @@ def expressions_equivalent(left: sp.Expr, right: sp.Expr) -> bool:
         return False
 
 
+def expression_is_zero(expression: sp.Expr) -> bool:
+    """Fast exact zero check with cheaper rewrites before full simplification."""
+
+    try:
+        if expression == 0:
+            return True
+        if sp.cancel(expression) == 0:
+            return True
+        if sp.factor(expression) == 0:
+            return True
+        return expressions_equivalent(expression, sp.Integer(0))
+    except Exception:
+        return False
+
+
 def matrices_equivalent(left: sp.MatrixBase, right: sp.MatrixBase) -> bool:
     """Compare matrices element-by-element using exact symbolic equivalence."""
 

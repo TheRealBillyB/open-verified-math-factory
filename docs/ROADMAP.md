@@ -33,6 +33,10 @@ persistent deduplication is required before Wave 1 scale.
 ## Wave 1: Foundational Breadth (Target v1 Release: ~500k–1M Rows)
 **Goal:** Cover the most widely used core mathematical branches with **temporary soft caps** (e.g., 2k–10k per branch depending on depth) so breadth comes first, plus an initial cross-branch bridge suite.
 
+### Batch 1 (Implemented; Pending External Review)
+See [WAVE1_BATCH1.md](WAVE1_BATCH1.md) for the 6 foundational families, 3 bridges,
+2 retrofitted pilots, spec schemas, verification levels, and smoke results.
+
 ### Priority Core MSC2020 Groups
 1. **Foundations & Discrete:** Logic & Set Theory (`03`), Combinatorics & Graph Theory (`05`), Order & Lattices (`06`), Elementary & Algebraic Number Theory (`11`).
 2. **Algebra:** Linear & Multilinear Algebra / Matrix Theory (`15`), Commutative Algebra & Polynomials (`13`), Group Theory (`20`), Field Theory & Finite Fields (`12`), Ring Theory (`16`).

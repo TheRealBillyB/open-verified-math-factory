@@ -109,9 +109,23 @@ def load_builtin_plugins() -> None:
         "mathfactory.verifiers.linear_algebra",
         "mathfactory.verifiers.combinatorics",
         "mathfactory.verifiers.calculus",
+        "mathfactory.verifiers.logic_sat",
+        "mathfactory.verifiers.number_theory",
+        "mathfactory.verifiers.polynomials",
+        "mathfactory.verifiers.ode",
+        "mathfactory.verifiers.probability",
+        "mathfactory.verifiers.optimization",
+        "mathfactory.verifiers.bridges",
         "mathfactory.generators.linear_algebra",
         "mathfactory.generators.combinatorics",
         "mathfactory.generators.calculus",
+        "mathfactory.generators.logic_sat",
+        "mathfactory.generators.number_theory",
+        "mathfactory.generators.polynomials",
+        "mathfactory.generators.ode",
+        "mathfactory.generators.probability",
+        "mathfactory.generators.optimization",
+        "mathfactory.generators.bridges",
     ):
         importlib.import_module(module_name)
     _BUILTINS_LOADED = True

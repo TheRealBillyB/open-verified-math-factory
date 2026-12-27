@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+from typing import Any
 
 import sympy as sp
 
@@ -17,8 +18,15 @@ class PolynomialDerivativeGenerator:
     msc_primary = "26"
     branch_name = "real_functions_calculus"
     difficulty_range = (1, 10)
+    framing_type = "symbolic"
+    structure_family = "msc26_polynomial_derivative_family"
+    seed_scope = "msc26_polynomial_derivative_family"
 
-    def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
+    def _build_spec(
+        self,
+        rng: random.Random,
+        difficulty: int,
+    ) -> tuple[dict[str, Any], str, tuple[str, ...], str]:
         x = sp.Symbol("x")
         max_degree = 2 + difficulty // 2
         term_count = min(1 + difficulty // 2, 5, max_degree)
@@ -32,17 +40,53 @@ class PolynomialDerivativeGenerator:
         derivative = sp.diff(expression, x)
         expression_text = sp.sstr(expression)
         derivative_text = sp.sstr(derivative)
+        spec = {
+            "spec_version": 1,
+            "task_type": "polynomial_derivative",
+            "domain": {
+                "variable": "x",
+                "coefficients": "integer",
+            },
+            "inputs": {"expression": expression_text},
+            "answer_schema": {"kind": "sympy_expr", "variable": "x"},
+        }
+        steps = (
+            f"f(x) = {expression_text}",
+            f"Differentiate term by term: f'(x) = {derivative_text}",
+        )
+        structure_key = f"polynomial_derivative:{canonical_sympy_structure(expression)}"
+        return spec, derivative_text, steps, structure_key
+
+    def _render(self, spec: dict[str, Any]) -> str:
+        expression = str(spec["inputs"]["expression"])
+        return f"Differentiate f(x) = {expression} with respect to x."
+
+    def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
+        spec, answer, steps, structure_key = self._build_spec(rng, difficulty)
         return RawProblem(
-            problem=f"Differentiate f(x) = {expression_text} with respect to x.",
-            final_answer=derivative_text,
+            problem=self._render(spec),
+            final_answer=answer,
             answer_format="sympy_expr",
             msc_codes=self.msc_codes,
             msc_primary=self.msc_primary,
             branch_name=self.branch_name,
             difficulty=difficulty,
-            solution_steps=(
-                f"f(x) = {expression_text}",
-                f"Differentiate term by term: f'(x) = {derivative_text}",
-            ),
-            structure_key=f"polynomial_derivative:{canonical_sympy_structure(expression)}",
+            framing_type=self.framing_type,
+            solution_steps=steps,
+            structure_key=structure_key,
+            structure_family=self.structure_family,
+            problem_spec=spec,
+        )
+
+
+@register_generator
+class PolynomialDerivativeWordProblemGenerator(PolynomialDerivativeGenerator):
+    generator_id = "msc26_polynomial_derivative_word_v1"
+    framing_type = "word_problem"
+
+    def _render(self, spec: dict[str, Any]) -> str:
+        expression = str(spec["inputs"]["expression"])
+        return (
+            f"A particle's position is s(x) = {expression}. "
+            "Find the instantaneous rate of change s'(x)."
         )
