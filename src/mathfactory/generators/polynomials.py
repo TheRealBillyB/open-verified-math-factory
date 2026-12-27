@@ -31,7 +31,7 @@ class PolynomialRootsGenerator:
         roots = [rng.randint(-5, 5) for _ in range(degree)]
         leading_coefficient = rng.randint(1, 3)
         x = sp.Symbol("x")
-        expression = leading_coefficient * sp.prod(x - root for root in roots)
+        expression = sp.expand(leading_coefficient * sp.prod(x - root for root in roots))
         spec = {
             "spec_version": 1,
             "task_type": "polynomial_roots",

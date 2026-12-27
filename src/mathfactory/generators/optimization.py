@@ -3,10 +3,27 @@ from __future__ import annotations
 import json
 import random
 from fractions import Fraction
+from math import gcd
 from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+
+
+def linear_program_structure_key(a: int, b: int, c: int, p: int, q: int) -> str:
+    constraint_divisor = gcd(gcd(abs(a), abs(b)), abs(c))
+    objective_divisor = gcd(abs(p), abs(q))
+    normalized = (
+        a // constraint_divisor,
+        b // constraint_divisor,
+        c // constraint_divisor,
+        p // objective_divisor,
+        q // objective_divisor,
+    )
+    return (
+        f"lp_triangle:a={normalized[0]}:b={normalized[1]}:"
+        f"c={normalized[2]}:p={normalized[3]}:q={normalized[4]}"
+    )
 
 
 @register_generator
@@ -56,7 +73,7 @@ class LinearProgramGenerator:
             sort_keys=True,
             separators=(",", ":"),
         )
-        structure_key = f"lp_triangle:a={a}:b={b}:c={c}:p={p}:q={q}"
+        structure_key = linear_program_structure_key(a, b, c, p, q)
         return spec, answer, (), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:

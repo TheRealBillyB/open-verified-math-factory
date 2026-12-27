@@ -104,6 +104,65 @@ def test_wave1_framings_share_spec_structure_and_split(
         assert assigner.split_for(first_hash) == assigner.split_for(second_hash)
 
 
+@pytest.mark.parametrize(
+    "generator_id",
+    ["msc13_polynomial_roots_v1", "msc13_polynomial_roots_word_v1"],
+)
+def test_polynomial_roots_prompt_is_expanded(generator_id: str) -> None:
+    import sympy as sp
+
+    from mathfactory.verification import parse_sympy_expression
+
+    generator = create_generator(generator_id)
+    seed_scope = getattr(generator, "seed_scope", None) or generator_id
+    problem = generator.generate(rng_for(derive_seed(7, seed_scope, 1)), 6)
+    expression = str(problem.problem_spec["inputs"]["expression"])
+    assert expression == sp.sstr(sp.expand(parse_sympy_expression(expression)))
+    assert "(x -" not in expression
+    assert "(x +" not in expression
+    assert "(x -" not in problem.problem
+    assert "(x +" not in problem.problem
+
+
+def test_projection_normalization_helpers() -> None:
+    from mathfactory.generators.bridges import quadratic_constraint_structure_key
+    from mathfactory.generators.optimization import linear_program_structure_key
+    from mathfactory.generators.probability import expectation_structure_key
+
+    assert expectation_structure_key([[1, 2], [2, 4]]) == expectation_structure_key(
+        [[1, 1], [2, 2]]
+    )
+    assert expectation_structure_key([[1, 2], [2, 4]]) == expectation_structure_key(
+        [[2, 4], [1, 2]]
+    )
+    assert linear_program_structure_key(2, 4, 6, 2, 4) == (
+        linear_program_structure_key(1, 2, 3, 1, 2)
+    )
+    assert linear_program_structure_key(2, 4, 6, 4, 8) == (
+        linear_program_structure_key(1, 2, 3, 1, 2)
+    )
+    assert quadratic_constraint_structure_key(1, 2, 4, 6, 8) == (
+        quadratic_constraint_structure_key(1, 2, 2, 3, 4)
+    )
+
+
+@pytest.mark.parametrize(
+    "generator_id",
+    [
+        "msc26_90_quadratic_constraint_v1",
+        "msc26_90_quadratic_constraint_word_v1",
+    ],
+)
+def test_quadratic_constraint_prompt_states_sign_convention(generator_id: str) -> None:
+    generator = create_generator(generator_id)
+    seed_scope = getattr(generator, "seed_scope", None) or generator_id
+    problem = generator.generate(rng_for(derive_seed(4, seed_scope, 2)), 5)
+    assert problem.problem_spec["convention"] == "L = f + lambda*(c*x + d*y - e)"
+    assert "L = f + lambda*(c*x + d*y - e)" in problem.problem
+    assert "+ -" not in problem.problem
+    assert "- (" not in problem.problem
+
+
 @pytest.mark.parametrize("generator_id", tuple(_all_generator_ids()))
 def test_wave1_verification_and_rlvr_round_trip(generator_id: str) -> None:
     generator = create_generator(generator_id)

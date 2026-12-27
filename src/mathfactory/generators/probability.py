@@ -2,10 +2,21 @@ from __future__ import annotations
 
 import random
 from fractions import Fraction
+from functools import reduce
+from math import gcd
 from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+
+
+def expectation_structure_key(outcomes: list[list[int]]) -> str:
+    combined: dict[int, int] = {}
+    for value, weight in outcomes:
+        combined[value] = combined.get(value, 0) + weight
+    divisor = reduce(gcd, combined.values())
+    normalized = tuple(sorted((value, weight // divisor) for value, weight in combined.items()))
+    return f"probability_expectation:pairs={normalized}"
 
 
 @register_generator
@@ -41,7 +52,9 @@ class ExpectationGenerator:
             },
             "answer_schema": {"kind": "exact_rational"},
         }
-        structure_key = f"probability_expectation:values={tuple(values)}:weights={tuple(weights)}"
+        structure_key = expectation_structure_key(
+            [[value, weight] for value, weight in zip(values, weights, strict=True)]
+        )
         return spec, str(expectation), (), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:

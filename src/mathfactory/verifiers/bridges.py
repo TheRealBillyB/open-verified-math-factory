@@ -247,6 +247,8 @@ class QuadraticConstraintVerifier(SpecVerifierBase):
             raise CandidateParseError("unsupported problem_spec version")
         if spec.get("task_type") != "quadratic_equality_optimization":
             raise CandidateParseError("unexpected task_type for constrained verifier")
+        if spec.get("convention") != "L = f + lambda*(c*x + d*y - e)":
+            raise CandidateParseError("unsupported Lagrangian sign convention")
         inputs = spec.get("inputs")
         if not isinstance(inputs, Mapping):
             raise CandidateParseError("problem_spec inputs must be an object")

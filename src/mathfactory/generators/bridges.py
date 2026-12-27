@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import random
 from fractions import Fraction
+from math import gcd
 from typing import Any
 
 import sympy as sp
@@ -30,18 +31,41 @@ class LinearOdeSystemGenerator:
         difficulty: int,
     ) -> tuple[dict[str, Any], str, tuple[str, ...], str]:
         bound = 1 + difficulty // 2
-        a = rng.randint(-bound, bound)
-        b = rng.randint(-bound, bound)
-        d = rng.randint(-bound, bound)
         x0 = [rng.randint(-bound, bound), rng.randint(-bound, bound)]
-        matrix = sp.Matrix([[a, b], [b, d]])
         t = sp.Symbol("t")
-        solution = (matrix * t).exp() * sp.Matrix(x0)
+        if difficulty <= 7:
+            shear = rng.randint(-2, 2)
+            if rng.getrandbits(1):
+                basis = sp.Matrix([[1, shear], [0, 1]])
+            else:
+                basis = sp.Matrix([[1, 0], [shear, 1]])
+            first_eigenvalue = rng.choice([value for value in range(-3, 4) if value != 0])
+            second_eigenvalue = rng.choice(
+                [value for value in range(-3, 4) if value not in {0, first_eigenvalue}]
+            )
+            inverse_basis = basis.inv()
+            matrix = basis * sp.diag(first_eigenvalue, second_eigenvalue) * inverse_basis
+            coefficients = inverse_basis * sp.Matrix(x0)
+            solution = basis * sp.Matrix(
+                [
+                    coefficients[0] * sp.exp(first_eigenvalue * t),
+                    coefficients[1] * sp.exp(second_eigenvalue * t),
+                ]
+            )
+        else:
+            a = rng.randint(-bound, bound)
+            b = rng.randint(-bound, bound)
+            d = rng.randint(-bound, bound)
+            matrix = sp.Matrix([[a, b], [b, d]])
+            solution = (matrix * t).exp() * sp.Matrix(x0)
         spec = {
             "spec_version": 1,
             "task_type": "linear_ode_system",
             "domain": {"independent_variable": "t", "dimension": 2},
-            "inputs": {"A": [[a, b], [b, d]], "x0": x0},
+            "inputs": {
+                "A": [[int(matrix[row, column]) for column in range(2)] for row in range(2)],
+                "x0": x0,
+            },
             "answer_schema": {
                 "kind": "matrix_expr",
                 "rows": 2,
@@ -49,10 +73,6 @@ class LinearOdeSystemGenerator:
                 "variable": "t",
             },
         }
-        answer = json.dumps(
-            [[sp.sstr(sp.cancel(value))] for value in solution],
-            separators=(",", ":"),
-        )
         answer = json.dumps(
             [[sp.sstr(sp.cancel(value))] for value in solution],
             separators=(",", ":"),
@@ -150,10 +170,12 @@ class RandomWalkStationaryGenerator:
 
     def _render(self, spec: dict[str, Any]) -> str:
         edges = spec["inputs"]["edges"]
+        n = int(spec["inputs"]["vertices"])
         return (
-            f"Consider a random walk on the graph with edges {edges}. At each step "
-            "the walker moves uniformly to an adjacent vertex. Return the stationary "
-            "distribution as a JSON list of exact rationals."
+            f"Consider a random walk on vertices 0..{n - 1} with edges {edges}. "
+            "At each step the walker moves uniformly to an adjacent vertex. "
+            "Return the stationary distribution as a JSON list ordered "
+            "[P(0), P(1), ..., P(n-1)] of exact rationals."
         )
 
     def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
@@ -181,11 +203,40 @@ class RandomWalkStationaryWordProblemGenerator(RandomWalkStationaryGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         edges = spec["inputs"]["edges"]
+        n = int(spec["inputs"]["vertices"])
         return (
-            "A token moves between connected hubs. At each step it chooses one "
-            f"available connection uniformly at random. The connections are {edges}. "
-            "Find the long-run fraction of time spent at each hub as a JSON list."
+            "A token moves between connected hubs numbered "
+            f"0..{n - 1}. At each step it chooses one available connection "
+            f"uniformly at random. The connections are {edges}. Find the "
+            "long-run fraction of time spent at each hub as a JSON list ordered "
+            "[P(0), P(1), ..., P(n-1)]."
         )
+
+
+def _format_shift(variable: str, value: int) -> str:
+    if value < 0:
+        return f"{variable} + {abs(value)}"
+    return f"{variable} - {value}"
+
+
+def _format_linear(c: int, d: int) -> str:
+    operator = "+" if d >= 0 else "-"
+    return f"{c}*x {operator} {abs(d)}*y"
+
+
+def quadratic_constraint_structure_key(
+    a: int,
+    b: int,
+    c: int,
+    d: int,
+    e: int,
+) -> str:
+    divisor = gcd(gcd(abs(c), abs(d)), abs(e))
+    if divisor > 1:
+        c //= divisor
+        d //= divisor
+        e //= divisor
+    return f"quadratic_constraint:a={a}:b={b}:c={c}:d={d}:e={e}"
 
 
 @register_generator
@@ -219,6 +270,7 @@ class QuadraticConstraintGenerator:
         spec = {
             "spec_version": 1,
             "task_type": "quadratic_equality_optimization",
+            "convention": "L = f + lambda*(c*x + d*y - e)",
             "inputs": {"a": a, "b": b, "c": c, "d": d, "e": e},
             "answer_schema": {
                 "kind": "json_object",
@@ -236,16 +288,19 @@ class QuadraticConstraintGenerator:
             sort_keys=True,
             separators=(",", ":"),
         )
-        structure_key = f"quadratic_constraint:a={a}:b={b}:c={c}:d={d}:e={e}"
+        structure_key = quadratic_constraint_structure_key(a, b, c, d, e)
         return spec, answer, (), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
+        x_shift = _format_shift("x", int(values["a"]))
+        y_shift = _format_shift("y", int(values["b"]))
+        constraint = _format_linear(int(values["c"]), int(values["d"]))
         return (
-            f"Minimize (x - ({values['a']}))^2 + (y - ({values['b']}))^2 "
-            f"subject to {values['c']}*x + {values['d']}*y = {values['e']}. "
-            "Return JSON with x, y, the Lagrange multiplier lambda, and the "
-            "minimum objective value."
+            f"Minimize ({x_shift})^2 + ({y_shift})^2 subject to "
+            f"{constraint} = {values['e']}. Use the Lagrangian convention "
+            "L = f + lambda*(c*x + d*y - e). Return JSON with x, y, "
+            "the Lagrange multiplier lambda, and the minimum objective value."
         )
 
     def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
@@ -273,9 +328,11 @@ class QuadraticConstraintWordProblemGenerator(QuadraticConstraintGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
+        constraint = _format_linear(int(values["c"]), int(values["d"]))
         return (
             "Find the point on the line "
-            f"{values['c']}*x + {values['d']}*y = {values['e']} "
-            f"closest to ({values['a']}, {values['b']}). Return the point, "
+            f"{constraint} = {values['e']} "
+            f"closest to ({values['a']}, {values['b']}). Use "
+            "L = f + lambda*(c*x + d*y - e). Return the point, "
             "Lagrange multiplier, and squared distance as JSON."
         )

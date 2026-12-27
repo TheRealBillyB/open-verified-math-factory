@@ -66,7 +66,7 @@ pending.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 212 tests pass.
+- pytest: 217 tests pass.
 - `mathfactory selftest --samples 1000`: all four registered generator variants
   pass generated-answer, incorrect-candidate, and invalid-step checks.
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
