@@ -1,8 +1,8 @@
 # Phase 0 Status
 
 **Date:** 2026-12-27
-**Status:** Phase 0 and pre-Wave-1 hardening complete; Wave 1 breadth generation
-pending.
+**Status:** Phase 0 and pre-Wave-1 hardening complete; Wave 1 Batches 1–3
+implemented and Batch 3 is pending external review.
 
 ## Implemented
 
@@ -66,8 +66,8 @@ pending.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 338 tests pass.
-- `mathfactory selftest --samples 1000`: all four registered generator variants
+- pytest: 553 tests pass.
+- `mathfactory selftest --samples 1000`: all 68 registered generator variants
   pass generated-answer, incorrect-candidate, and invalid-step checks.
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
 - Split assignment is stable across different master seeds, and combined shard
@@ -89,7 +89,7 @@ pending.
 1. **SQLite is benchmarked at 1M, not yet at 10M–30M.** The persistent backend is
    implemented and equivalent at 1M candidates, but larger runs still need
    memory, commit-latency, and recovery validation on the target workstation.
-2. **Coverage is only three narrow generators.** MSC2020 breadth remains Wave 1
+2. **Coverage is shallow relative to full MSC2020.** Wave 1 now has 34 structure families (68 framings), but many branches remain Wave 2
    work.
 3. **Difficulty values are generator-assigned, not calibrated** against a baseline
    model or human review.
@@ -103,6 +103,13 @@ pending.
    generator needs structural-key review to avoid both false merges and missed
    duplicates.
 8. **No license has been selected and no dataset has been published.**
+
+## Wave 1 Batch 3
+
+Wave 1 Batch 3 is implemented and pending external review. See
+[WAVE1_BATCH3.md](WAVE1_BATCH3.md) for the remaining 10 foundational families,
+3 bridges, difficulty-depth design, verification levels, and SQLite smoke
+results.
 
 ## Wave 1 Batch 2
 
@@ -126,7 +133,6 @@ sink and its 1M benchmark are documented in
 
 ## Next Engineering Step
 
-Migrate the combinatorics and calculus pilots to the same spec-first contract,
-then begin Wave 1 branch generators using the SQLite backend. Before the first
-large release, run a 10M-candidate memory/recovery benchmark and tune SQLite or
-move to LMDB/RocksDB only if measurements justify it.
+Pause for external review of Wave 1 Batch 3. After review, run a 10M-candidate
+memory/recovery benchmark before the first large release, then continue with
+Wave 2 depth and full-MSC2020 breadth.

@@ -1,6 +1,6 @@
 # Wave 1 — Batch 2
 
-**Status:** Implemented and locally committed; awaiting external review before Batch 3.
+**Status:** Implemented, audited, and locally committed; Batch 3 is now pending external review.
 
 ## Scope
 
@@ -48,7 +48,7 @@ positions, and JSON keys.
 
 - Ruff: all checks pass.
 - pytest: **347 tests pass**.
-- `mathfactory selftest --samples 1000`: all 40 registered generator variants
+- `mathfactory selftest --samples 1000`: all 42 registered generator variants
   pass, including generated-answer, mutant-answer, and invalid-step checks.
 - Batch 2 tests cover spec/prose consistency, cross-framing spec/structure/split
   parity, cross-branch MSC codes, mutant answers, malformed steps, and RLVR
