@@ -1,0 +1,35 @@
+# Open Verified Math Dataset (`MathDataset`)
+
+**Status:** Design / Pre-Implementation Blueprint  
+**Last Updated:** 2026-12-23  
+**Target Platform:** Hugging Face Datasets (Parquet + bundled deterministic verifier suite)
+
+## 1. Vision
+Build the largest, cleanest, most diverse **machine-verified** mathematical problem and reasoning dataset available to the open-source AI community—spanning the full breadth of mathematics (indexed by **MSC2020**), plus multi-branch synthesis problems, and eventually expanding into other code-verifiable sciences.
+
+Most public math datasets are noisy web scrapes heavily skewed toward high-school algebra and contest problems. This project takes the opposite approach: **programmatic generation + deterministic code verification**, so every single problem, answer, and derivation step is mathematically guaranteed to be valid before it ever touches the dataset.
+
+## 2. Core Rules (Non-Negotiable)
+1. **Zero unverified rows:** Every record must pass an independent, deterministic verifier (SymPy, Z3, SciPy/exact arithmetic, Lean 4, or a domain-specific solver) before entering storage.
+2. **Breadth first, then depth in waves:** Cover as many branches and sub-branches of mathematics as possible using temporary soft caps, then deepen each branch until it hits measurable diminishing returns.
+3. **Controlled variation, zero bloat:** Eliminate exact/near-exact duplicates and cap structurally identical math problems to a small number of distinct framings (e.g. 3–5), teaching surface invariance ("apples vs. oranges") without flooding the dataset with reskinned templates.
+4. **Clean, open provenance:** Built with deterministic code generators and permissively licensed open-weight tooling so the dataset and verifier suite can be freely shared and trained on by the open-source community (no closed-API anti-distillation contamination or proprietary training-data reconstruction).
+5. **Dual-purpose output (SFT + RLVR):** Ship both clean worked derivations *and* a fast, standalone deterministic verifier suite so labs can use the dataset for supervised fine-tuning **and** reinforcement learning with verifiable rewards (RLVR).
+
+## 3. Target Hardware & Budget Profile
+The pipeline is explicitly designed to run cheaply on a single consumer workstation:
+- **CPU:** 24-core Intel Core Ultra 9 285 (primary engine for programmatic generation, symbolic solving, step checking, and canonical deduplication at \$0 marginal cost)
+- **RAM:** 64 GB
+- **GPU:** 16 GB AMD GPU (optional local open-weight 7B–14B inference via Vulkan/ROCm `llama.cpp` for natural-language phrasing and word-problem enrichment)
+- **API Budget:** Minimal—use a frontier coding model (e.g., Amazon Ergo) to **build and test the generator/verifier software factory**, not to burn tokens generating millions of individual rows.
+
+## 4. Document Map
+- **[ARCHITECTURE.md](ARCHITECTURE.md)** — Full technical design: two-tier factory, generator/verifier plugin interface, step verification, AST deduplication, saturation detection, Parquet schema, and Hugging Face layout.
+- **[ROADMAP.md](ROADMAP.md)** — Phased implementation plan from the core harness (Phase 0) through MSC2020 breadth-first waves, cross-branch bridges, validation, and expansion into code-verifiable sciences.
+
+## 5. Quick Handoff Note for AI Coding Partners
+If you are implementing this project:
+1. Read `ARCHITECTURE.md` and `ROADMAP.md` in full before writing code.
+2. Start with **Phase 0 (Core Harness)**—get the plugin interface, verifier contract, canonical AST deduplicator, split-leakage guard, and Parquet exporter rock-solid with unit tests before scaling generator volume.
+3. Never weaken a verifier to increase throughput. A smaller 100%-correct generator is strictly better than a faster generator with 1% silent errors.
+4. Keep generators **deterministic by seed** so any problem can be reproduced, audited, or regenerated on a held-out RL seed.
