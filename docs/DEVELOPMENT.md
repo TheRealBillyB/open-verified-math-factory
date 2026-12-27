@@ -26,6 +26,10 @@ uv run mathfactory selftest --samples 1000
 # Generate with the persistent SQLite dedup backend.
 uv run mathfactory generate --count 25 --workers 1 --dedup-backend sqlite --dedup-path outputs/dedup.sqlite
 
+# Tune recovery granularity and shard size. The effective shard size is
+# min(--task-batch-size, --shard-size); smaller task batches commit more often.
+uv run mathfactory generate --count 100000 --dedup-backend sqlite --task-batch-size 1000 --shard-size 100000
+
 # Resume an interrupted SQLite run with the same run ID and generation config.
 uv run mathfactory generate --count 25 --workers 1 --dedup-backend sqlite --dedup-path outputs/dedup.sqlite --run-id my-run
 

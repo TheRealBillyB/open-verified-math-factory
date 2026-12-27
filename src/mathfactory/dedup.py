@@ -221,6 +221,7 @@ class DedupGate:
         self.distinct_framings_only = distinct_framings_only
         self.split_assigner = split_assigner or SplitAssigner()
         self._exact_hashes: set[str] = set()
+        self._verified_structures: set[str] = set()
         self._near_distance = near_duplicate_distance
         self.structures: dict[str, StructureEntry] = {}
 
@@ -291,6 +292,12 @@ class DedupGate:
 
     def structure_count(self) -> int:
         return len(self.structures)
+
+    def mark_verified_structure(self, structure_hash: str) -> bool:
+        if structure_hash in self._verified_structures:
+            return False
+        self._verified_structures.add(structure_hash)
+        return True
 
     def close(self) -> None:
         return None

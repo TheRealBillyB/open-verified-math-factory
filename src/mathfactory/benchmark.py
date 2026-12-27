@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import sqlite3
 import time
 from collections import Counter
 from pathlib import Path
@@ -22,6 +23,7 @@ from .models import (
     VerificationLevel,
     VerificationResult,
 )
+from .pipeline import GenerationConfig, run_generation
 from .storage import (
     VerifiedParquetWriter,
     read_parquet_rows,
@@ -163,6 +165,62 @@ def run_recovery_probe(workdir: str | Path) -> dict[str, Any]:
     }
 
 
+def run_pipeline_scaling_probe(
+    workdir: str | Path,
+    *,
+    count: int = 10_000,
+) -> dict[str, Any]:
+    """Exercise run_generation() and measure per-batch SQLite snapshot size."""
+
+    root = Path(workdir) / "pipeline-probe"
+    if root.exists():
+        shutil.rmtree(root)
+    root.mkdir(parents=True)
+    database = root / "dedup.sqlite"
+    started = time.perf_counter()
+    run = run_generation(
+        GenerationConfig(
+            master_seed=11,
+            count_per_generator=count,
+            generator_ids=("msc05_combinations_v1",),
+            workers=1,
+            dedup_backend="sqlite",
+            dedup_path=database,
+            output_dir=root / "output",
+            manifest_dir=root / "audits",
+            task_batch_size=1_000,
+            rows_per_shard=1_000,
+            saturation_threshold=0.0,
+        ),
+        run_id="pipeline-probe",
+    )
+    elapsed = time.perf_counter() - started
+    connection = sqlite3.connect(database)
+    try:
+        lengths = [
+            int(row[0])
+            for row in connection.execute(
+                "SELECT length(stats_json) FROM batches WHERE run_id = ?",
+                ("pipeline-probe",),
+            ).fetchall()
+        ]
+    finally:
+        connection.close()
+    result = {
+        "candidates": count,
+        "attempted": run.stats.attempted,
+        "written": run.stats.written,
+        "unique_structures": run.stats.unique_structures,
+        "seconds": round(elapsed, 6),
+        "max_stats_json_bytes": max(lengths) if lengths else 0,
+        "shards": len(run.output_files),
+        "database_bytes": database.stat().st_size,
+        "saturation_threshold": 0.0,
+    }
+    shutil.rmtree(root)
+    return result
+
+
 def run_dedup_benchmark(
     *,
     count: int = 1_000_000,
@@ -170,6 +228,7 @@ def run_dedup_benchmark(
     workdir: str | Path,
     keep_database: bool = False,
     write_parquet: bool = True,
+    pipeline_probe_count: int = 10_000,
 ) -> dict[str, Any]:
     if count < 1:
         raise ValueError("count must be positive")
@@ -329,6 +388,11 @@ def run_dedup_benchmark(
             raise AssertionError("Parquet shard sizes differ between backends")
 
     recovery_probe = run_recovery_probe(workdir)
+    pipeline_probe = (
+        run_pipeline_scaling_probe(workdir, count=pipeline_probe_count)
+        if pipeline_probe_count > 0
+        else None
+    )
 
     result = {
         "candidates": count,
@@ -347,6 +411,7 @@ def run_dedup_benchmark(
         "structure_count": sqlite_count,
         "sqlite_database_bytes": database_bytes,
         "recovery_probe": recovery_probe,
+        "pipeline_probe": pipeline_probe,
         "equivalent": True,
     }
 

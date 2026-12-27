@@ -51,7 +51,7 @@ class GenerationConfig:
     dedup_path: Path | None = None
     framing_cap: int = 5
     rows_per_shard: int = 100_000
-    task_batch_size: int = 1000
+    task_batch_size: int = 10_000
     saturation_window_size: int = 1000
     saturation_threshold: float = 0.15
     saturation_consecutive_windows: int = 2
@@ -159,7 +159,8 @@ def _generate_task(task: _Task) -> _TaskResult:
 
 
 def _difficulty_for(seed: int, low: int, high: int) -> int:
-    return rng_for(seed).randint(low, high)
+    difficulty_seed = derive_seed(seed, "difficulty", 0)
+    return rng_for(difficulty_seed).randint(low, high)
 
 
 def _tasks_for(config: GenerationConfig) -> list[_Task]:
@@ -242,15 +243,35 @@ def _restore_run_state(
 ) -> _RunState:
     stats = gate.load_run_stats(run_id) if isinstance(gate, SQLiteDedupGate) else RunStats()
     state = _RunState(stats=stats)
+    saved_saturation = (
+        gate.load_saturation_state(run_id) if isinstance(gate, SQLiteDedupGate) else {}
+    )
     for generator_id in selected:
-        tracker = SaturationTracker(
-            window_size=config.saturation_window_size,
-            threshold=config.saturation_threshold,
-            consecutive_windows=config.saturation_consecutive_windows,
-        )
-        for attempt_generator, structure_hash in stats.structure_attempts:
-            if attempt_generator == generator_id:
-                tracker.add(structure_hash)
+        novelty = None
+        if isinstance(gate, SQLiteDedupGate):
+
+            def novelty(
+                structure_hash: str,
+                gid: str = generator_id,
+            ) -> bool:
+                return gate.mark_attempt_structure(gid, structure_hash)
+
+        snapshot = saved_saturation.get(generator_id)
+        if snapshot is not None:
+            tracker = SaturationTracker.from_snapshot(
+                snapshot,
+                window_size=config.saturation_window_size,
+                threshold=config.saturation_threshold,
+                consecutive_windows=config.saturation_consecutive_windows,
+                novelty=novelty,
+            )
+        else:
+            tracker = SaturationTracker(
+                window_size=config.saturation_window_size,
+                threshold=config.saturation_threshold,
+                consecutive_windows=config.saturation_consecutive_windows,
+                novelty=novelty,
+            )
         state.saturation[generator_id] = tracker
     return state
 
@@ -306,6 +327,10 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
                 raise ValueError(f"run_id {actual_run_id} exists with a different configuration")
             resume = True
             started_at = str(existing_run["started_at"])
+            cleanup_orphan_temporary_shards(
+                run_output_dir,
+                gate.committed_shard_paths(),
+            )
         else:
             if run_output_dir.exists():
                 raise FileExistsError(
@@ -320,10 +345,6 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
                 manifest_path=manifest_path.as_posix(),
             )
         committed_indices = gate.committed_batch_indices(actual_run_id)
-        cleanup_orphan_temporary_shards(
-            run_output_dir,
-            gate.committed_shard_paths(),
-        )
     else:
         if run_output_dir.exists() or manifest_path.exists():
             raise FileExistsError(f"run_id already exists: {actual_run_id}; choose a new run ID")
@@ -333,6 +354,8 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
             split_assigner=split_assigner,
         )
 
+    if isinstance(gate, SQLiteDedupGate):
+        gate.set_run_context(actual_run_id)
     state = _restore_run_state(gate, actual_run_id, config, selected)
     writer = VerifiedParquetWriter(
         run_output_dir,
@@ -350,13 +373,16 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
     )
     runner = _BatchRunner(effective_workers)
     completed = False
+    cumulative_stats = state.stats
     try:
         batch_iterator = iter(batches)
         while True:
-            before_stats = state.stats.clone()
+            batch_stats = RunStats()
+            state.stats = batch_stats
             try:
                 batch_index, batch = next(batch_iterator)
             except StopIteration:
+                state.stats = cumulative_stats
                 break
             batch_id = f"{actual_run_id}:{batch_index}"
             gate.begin_batch()
@@ -373,11 +399,17 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
                     )
                 if isinstance(gate, SQLiteDedupGate):
                     pending = writer.prepare_flush()
-                    delta = state.stats.delta_from(before_stats)
                     # Mark the commit as attempted before calling SQLite. If the
                     # process dies during commit, the temporary shard is retained
                     # and the recovery path decides whether it was committed.
                     committed = True
+                    gate.save_saturation_state(
+                        actual_run_id,
+                        {
+                            generator_id: tracker.to_snapshot()
+                            for generator_id, tracker in state.saturation.items()
+                        },
+                    )
                     gate.commit_batch(
                         batch_id=batch_id,
                         batch_index=batch_index,
@@ -387,7 +419,7 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
                         committed_at=utc_timestamp(),
                         run_id=actual_run_id,
                         stats_json=json.dumps(
-                            delta.to_snapshot(),
+                            batch_stats.to_snapshot(),
                             sort_keys=True,
                             separators=(",", ":"),
                         ),
@@ -404,6 +436,8 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
                 if not committed:
                     gate.rollback_batch()
                 raise
+            cumulative_stats.merge_from(batch_stats)
+            state.stats = cumulative_stats
         completed = True
     finally:
         runner.close()
@@ -462,7 +496,7 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
             generator_id: {
                 "saturated": tracker.saturated,
                 "low_windows": tracker.low_windows,
-                "windows_observed": len(tracker.window_results),
+                "windows_observed": tracker.windows_observed,
                 "last_windows": [asdict(window) for window in tracker.window_results[-5:]],
             }
             for generator_id, tracker in sorted(state.saturation.items())
@@ -491,7 +525,7 @@ def _consume_result(
         result.problem.structure_family or result.generator_id,
         result.problem.structure_key,
     )
-    state.stats.record_attempt(result.generator_id, structure_hash)
+    state.stats.record_attempt()
     tracker = state.saturation.setdefault(
         result.generator_id,
         SaturationTracker(
@@ -513,7 +547,7 @@ def _consume_result(
         seed=result.seed,
         structure_hash=structure_hash,
     )
-    state.stats.record_verified(structure_hash=structure_hash)
+    state.stats.record_verified(is_new=gate.mark_verified_structure(structure_hash))
 
     decision = gate.check_and_add(
         problem_text=result.problem.problem,

@@ -26,7 +26,7 @@ def test_run_stats_rates_and_manifest_aggregation(tmp_path: Path) -> None:
     stats = RunStats()
     stats.record_attempt()
     stats.record_attempt()
-    stats.record_verified(structure_hash="a")
+    stats.record_verified(is_new=True)
     stats.record_rejection("verification_failed")
     stats.record_written(
         branch_name="calculus",

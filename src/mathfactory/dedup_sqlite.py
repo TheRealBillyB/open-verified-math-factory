@@ -18,7 +18,7 @@ from .dedup import (
 from .metrics import RunStats
 from .storage import sha256_file
 
-SQLITE_DEDUP_SCHEMA_VERSION = "3"
+SQLITE_DEDUP_SCHEMA_VERSION = "5"
 
 
 def _hex_to_blob(value: str) -> bytes:
@@ -68,6 +68,7 @@ class SQLiteDedupGate:
         self._connection.execute("PRAGMA synchronous = NORMAL")
         self._connection.execute("PRAGMA temp_store = MEMORY")
         self._in_batch = False
+        self._run_id: str | None = None
         self._create_schema()
 
     def _create_schema(self) -> None:
@@ -94,6 +95,23 @@ class SQLiteDedupGate:
                 structure_hash BLOB NOT NULL,
                 fingerprint BLOB NOT NULL,
                 PRIMARY KEY (structure_hash, fingerprint)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS verified_structures (
+                run_id TEXT NOT NULL,
+                structure_hash BLOB NOT NULL,
+                PRIMARY KEY (run_id, structure_hash)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS generator_structures (
+                run_id TEXT NOT NULL,
+                generator_id TEXT NOT NULL,
+                structure_hash BLOB NOT NULL,
+                PRIMARY KEY (run_id, generator_id, structure_hash)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS saturation_state (
+                run_id TEXT NOT NULL,
+                generator_id TEXT NOT NULL,
+                state_json TEXT NOT NULL,
+                PRIMARY KEY (run_id, generator_id)
             ) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS batches (
                 batch_id TEXT PRIMARY KEY,
@@ -322,6 +340,55 @@ class SQLiteDedupGate:
     def structure_count(self) -> int:
         row = self._connection.execute("SELECT COUNT(*) FROM structures").fetchone()
         return int(row[0])
+
+    def set_run_context(self, run_id: str) -> None:
+        self._run_id = run_id
+
+    def mark_verified_structure(self, structure_hash: str) -> bool:
+        if self._run_id is None:
+            raise RuntimeError("run context is not set")
+        cursor = self._connection.execute(
+            "INSERT OR IGNORE INTO verified_structures(run_id, structure_hash) VALUES (?, ?)",
+            (self._run_id, _hex_to_blob(structure_hash)),
+        )
+        return cursor.rowcount == 1
+
+    def mark_attempt_structure(self, generator_id: str, structure_hash: str) -> bool:
+        if self._run_id is None:
+            raise RuntimeError("run context is not set")
+        cursor = self._connection.execute(
+            "INSERT OR IGNORE INTO generator_structures("
+            "run_id, generator_id, structure_hash"
+            ") VALUES (?, ?, ?)",
+            (self._run_id, generator_id, _hex_to_blob(structure_hash)),
+        )
+        return cursor.rowcount == 1
+
+    def save_saturation_state(
+        self,
+        run_id: str,
+        snapshots: dict[str, dict[str, object]],
+    ) -> None:
+        if not self._in_batch:
+            raise RuntimeError("saturation state must be saved inside a batch")
+        for generator_id, snapshot in snapshots.items():
+            self._connection.execute(
+                "INSERT OR REPLACE INTO saturation_state("
+                "run_id, generator_id, state_json"
+                ") VALUES (?, ?, ?)",
+                (
+                    run_id,
+                    generator_id,
+                    json.dumps(snapshot, sort_keys=True, separators=(",", ":")),
+                ),
+            )
+
+    def load_saturation_state(self, run_id: str) -> dict[str, dict[str, object]]:
+        rows = self._connection.execute(
+            "SELECT generator_id, state_json FROM saturation_state WHERE run_id = ?",
+            (run_id,),
+        ).fetchall()
+        return {str(generator_id): json.loads(state_json) for generator_id, state_json in rows}
 
     def get_run(self, run_id: str) -> dict[str, object] | None:
         row = self._connection.execute(

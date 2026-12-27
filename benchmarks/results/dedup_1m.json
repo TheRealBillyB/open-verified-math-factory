@@ -10,23 +10,34 @@
     "framing_cap_reached": 248846,
     "framing_type_already_used": 904
   },
-  "memory_seconds": 26.326173,
+  "memory_seconds": 26.525026,
   "parquet_bytes_per_backend": 57648226,
   "parquet_rows": 749498,
-  "parquet_seconds": 46.126901,
+  "parquet_seconds": 46.336127,
+  "pipeline_probe": {
+    "attempted": 100000,
+    "candidates": 100000,
+    "database_bytes": 102400,
+    "max_stats_json_bytes": 279,
+    "saturation_threshold": 0.0,
+    "seconds": 3.310902,
+    "shards": 1,
+    "unique_structures": 85,
+    "written": 85
+  },
   "recovery_probe": {
     "recovered": true,
     "rows": 100,
-    "seconds": 0.004362,
+    "seconds": 0.003994,
     "sha256": "66bb298bcb5c1c742d939b24816046da6d8e2869fb224b89ac4cc012e4ca5001"
   },
   "row_order_sha256": "244123835c1b7181130545ed9c1742ef987bbb611eead13ab1add7099cb59870",
-  "sqlite_database_bytes": 117166080,
+  "sqlite_database_bytes": 117178368,
   "sqlite_rejections": {
     "exact_duplicate": 752,
     "framing_cap_reached": 248846,
     "framing_type_already_used": 904
   },
-  "sqlite_seconds": 121.29581,
+  "sqlite_seconds": 122.667354,
   "structure_count": 150000
 }

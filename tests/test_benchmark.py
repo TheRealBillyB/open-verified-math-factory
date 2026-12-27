@@ -10,6 +10,7 @@ def test_dedup_benchmark_backends_are_equivalent(tmp_path: Path) -> None:
         count=5_000,
         batch_size=250,
         workdir=tmp_path,
+        pipeline_probe_count=1_000,
     )
     assert result["equivalent"]
     assert result["candidates"] == 5_000
@@ -18,3 +19,5 @@ def test_dedup_benchmark_backends_are_equivalent(tmp_path: Path) -> None:
     assert result["row_order_sha256"]
     assert result["parquet_rows"] == result["accepted"]
     assert result["recovery_probe"]["recovered"]
+    assert result["pipeline_probe"]["attempted"] == 1_000
+    assert result["pipeline_probe"]["max_stats_json_bytes"] < 2_048

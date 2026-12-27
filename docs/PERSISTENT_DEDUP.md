@@ -22,7 +22,31 @@ tests and small pilots, but its memory use grows with every exact hash,
 structure, framing, and near-duplicate fingerprint. Use the SQLite backend for
 Wave 1 volume.
 
-## Recommendation
+## Compact Resume State
+
+Per-batch `stats_json` cells contain only counters and a unique-structure count;
+they do not contain per-attempt history. `RunStats` no longer clones or stores
+the full structure set.
+
+Novelty is tracked in SQLite:
+
+- `verified_structures(run_id, structure_hash)` for per-run unique-structure
+  metrics.
+- `generator_structures(run_id, generator_id, structure_hash)` for per-run
+  saturation novelty.
+- `saturation_state(run_id, generator_id, state_json)` for the bounded window
+  deque and saturation flags.
+
+These tables grow with distinct structures (not with repeated attempts), and
+each batch writes O(batch_size) rows while the per-batch stats snapshot remains
+constant-sized.
+
+## Shard Sizing
+
+`--task-batch-size` controls dedup transaction granularity. The effective shard
+size is `min(--task-batch-size, --shard-size)`. The default task batch is 10,000
+candidates; set it lower for more frequent recovery points or higher to produce
+fewer, larger Parquet shards.
 
 Implement a **SQLite-backed sink** behind the existing `DedupGate` interface and
 keep the current in-memory implementation for tests and small pilots.
@@ -171,19 +195,24 @@ row ordering. It also ran a crash-recovery probe.
 | Exact duplicates rejected | 752 |
 | Framing-cap rejections | 248,846 |
 | Framing-type rejections | 904 |
-| In-memory dedup time | 26.33 s |
-| SQLite dedup time | 121.30 s |
-| Parquet writing time (both backends) | 46.13 s |
+| In-memory dedup time | 26.53 s |
+| SQLite dedup time | 126.67 s |
+| Parquet writing time (both backends) | 46.34 s |
 | Parquet rows per backend | 749,498 |
 | Parquet bytes per backend | 57.65 MB |
-| SQLite database size | 117.17 MB |
+| SQLite database size | 117.18 MB |
 | Decision stream SHA-256 | `2e6596863d8806da17b3092a4666a5dc973d2d586f23a1843e7da34ae58a72e3` |
 | Row-order SHA-256 | `244123835c1b7181130545ed9c1742ef987bbb611eead13ab1add7099cb59870` |
-| Recovery probe | 100 rows recovered in 0.0044 s |
+| Recovery probe | 100 rows recovered in 0.0040 s |
 
-SQLite is slower per candidate (roughly 8.2k candidates/s versus 38k in this
+SQLite is slower per candidate (roughly 7.9k candidates/s versus 37.7k in this
 run) because of indexed reads/writes, but it provides bounded memory and
 crash-safe resume. The result is recorded in
 `benchmarks/results/dedup_1m.json`.
+
+A separate 100,000-candidate `run_generation()` probe exercised the SQLite
+pipeline path directly with saturation disabled for the probe. It completed in
+3.31 s with a maximum per-batch `stats_json` size of **279 bytes**, demonstrating
+that resume snapshots do not grow with total candidates.
 
 The interface, not the backend, should be the long-lived contract.

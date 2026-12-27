@@ -52,6 +52,11 @@ pending.
   committed-shard recovery, and same-run-ID resume that restores statistics and
   saturation state. RLVR rejects rows whose `problem_spec` does not match the
   stored `spec_hash`.
+- Compact per-batch statistics and saturation snapshots. SQLite novelty state is
+  stored in indexed tables rather than replayed from per-attempt history, so
+  resume does not serialize an unbounded attempt log.
+- `--task-batch-size` controls dedup transaction granularity; effective shard
+  size is `min(--task-batch-size, --shard-size)`.
 - Unit tests, safe-parser tests, mutation tests, pipeline tests, backend
   equivalence tests, and 1,000-case self-tests for every registered generator.
   `mathfactory generate` runs the preflight self-test by default;
@@ -61,7 +66,7 @@ pending.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 71 tests pass.
+- pytest: 73 tests pass.
 - `mathfactory selftest --samples 1000`: all four registered generator variants
   pass generated-answer, incorrect-candidate, and invalid-step checks.
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
@@ -75,6 +80,9 @@ pending.
   Parquet row ordering for the in-memory and SQLite backends. It also verified
   committed-shard recovery after a simulated mid-publication crash; see
   `benchmarks/results/dedup_1m.json`.
+- A `run_generation()` scaling regression verifies compact per-batch SQLite
+  snapshots and per-run novelty accounting. A 100,000-candidate direct pipeline
+  probe recorded a maximum `stats_json` size of 279 bytes.
 
 ## Known Limitations Before Wave 1 Scale
 

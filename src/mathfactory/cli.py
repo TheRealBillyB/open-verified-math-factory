@@ -77,6 +77,12 @@ def build_parser() -> argparse.ArgumentParser:
     generate.add_argument("--dedup-path", type=Path)
     generate.add_argument("--framing-cap", type=int, default=5)
     generate.add_argument("--shard-size", type=int, default=100_000)
+    generate.add_argument(
+        "--task-batch-size",
+        type=int,
+        default=10_000,
+        help="candidates per dedup transaction and shard (capped by --shard-size)",
+    )
     generate.add_argument("--run-id")
     generate.add_argument(
         "--skip-selftest",
@@ -141,6 +147,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             dedup_path=args.dedup_path,
             framing_cap=args.framing_cap,
             rows_per_shard=args.shard_size,
+            task_batch_size=args.task_batch_size,
             require_selftest=not args.skip_selftest,
             selftest_samples=args.selftest_samples,
         )
