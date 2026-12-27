@@ -116,6 +116,13 @@ def load_builtin_plugins() -> None:
         "mathfactory.verifiers.probability",
         "mathfactory.verifiers.optimization",
         "mathfactory.verifiers.bridges",
+        "mathfactory.verifiers.order_lattices",
+        "mathfactory.verifiers.group_theory",
+        "mathfactory.verifiers.pde",
+        "mathfactory.verifiers.geometry",
+        "mathfactory.verifiers.game_theory",
+        "mathfactory.verifiers.coding_theory",
+        "mathfactory.verifiers.bridges_batch2",
         "mathfactory.generators.linear_algebra",
         "mathfactory.generators.combinatorics",
         "mathfactory.generators.calculus",
@@ -126,6 +133,13 @@ def load_builtin_plugins() -> None:
         "mathfactory.generators.probability",
         "mathfactory.generators.optimization",
         "mathfactory.generators.bridges",
+        "mathfactory.generators.order_lattices",
+        "mathfactory.generators.group_theory",
+        "mathfactory.generators.pde",
+        "mathfactory.generators.geometry",
+        "mathfactory.generators.game_theory",
+        "mathfactory.generators.coding_theory",
+        "mathfactory.generators.bridges_batch2",
     ):
         importlib.import_module(module_name)
     _BUILTINS_LOADED = True

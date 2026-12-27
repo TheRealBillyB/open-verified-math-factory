@@ -1,0 +1,94 @@
+from __future__ import annotations
+
+import json
+import random
+from typing import Any
+
+from ..models import RawProblem
+from ..registry import register_generator
+
+
+@register_generator
+class HammingCodeGenerator:
+    generator_id = "msc94_hamming74_v1"
+    verifier_id = "msc94_hamming74_verifier_v1"
+    msc_codes = ("94B05",)
+    msc_primary = "94"
+    branch_name = "coding_theory"
+    difficulty_range = (1, 10)
+    framing_type = "symbolic"
+    structure_family = "msc94_hamming74_family"
+    seed_scope = "msc94_hamming74_family"
+
+    def _build_spec(
+        self,
+        rng: random.Random,
+        difficulty: int,
+    ) -> tuple[dict[str, Any], str, tuple[str, ...], str]:
+        data = [rng.getrandbits(1) for _ in range(4)]
+        d0, d1, d2, d3 = data
+        parity1 = d0 ^ d1 ^ d3
+        parity2 = d0 ^ d2 ^ d3
+        parity4 = d1 ^ d2 ^ d3
+        codeword = [parity1, parity2, d0, parity4, d1, d2, d3]
+        error_position = rng.randint(0, 7)
+        received = list(codeword)
+        if error_position:
+            received[error_position - 1] ^= 1
+        spec = {
+            "spec_version": 1,
+            "task_type": "hamming74_decode",
+            "inputs": {"received": received},
+            "answer_schema": {
+                "kind": "json_object",
+                "fields": ["data", "error_position"],
+            },
+        }
+        answer = json.dumps(
+            {"data": data, "error_position": error_position},
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        structure_key = f"hamming74:received={tuple(received)}"
+        return spec, answer, (), structure_key
+
+    def _render(self, spec: dict[str, Any]) -> str:
+        received = spec["inputs"]["received"]
+        return (
+            "Decode the Hamming(7,4) word "
+            f"{received} using parity positions 1, 2, and 4. "
+            "Return the four data bits and the 1-based error position "
+            "(0 if there is no error) as JSON."
+        )
+
+    def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
+        spec, answer, steps, structure_key = self._build_spec(rng, difficulty)
+        return RawProblem(
+            problem=self._render(spec),
+            final_answer=answer,
+            answer_format="json",
+            msc_codes=self.msc_codes,
+            msc_primary=self.msc_primary,
+            branch_name=self.branch_name,
+            difficulty=difficulty,
+            framing_type=self.framing_type,
+            solution_steps=steps,
+            structure_key=structure_key,
+            structure_family=self.structure_family,
+            problem_spec=spec,
+        )
+
+
+@register_generator
+class HammingCodeWordProblemGenerator(HammingCodeGenerator):
+    generator_id = "msc94_hamming74_word_v1"
+    framing_type = "word_problem"
+
+    def _render(self, spec: dict[str, Any]) -> str:
+        received = spec["inputs"]["received"]
+        return (
+            "A 4-bit message was sent using a Hamming(7,4) code, but the "
+            f"received word is {received}. Correct at most one bit error and "
+            "return the original data bits plus the 1-based error position "
+            "(0 for none) as JSON."
+        )

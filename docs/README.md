@@ -1,6 +1,6 @@
 # Open Verified Math Dataset (`MathDataset`)
 
-**Status:** Wave 1 Batch 1 implemented; pending external review before Batch 2.
+**Status:** Wave 1 Batch 2 implemented; pending external review before Batch 3.
 **Last Updated:** 2026-12-27
 **Target Platform:** Hugging Face Datasets (Parquet + bundled deterministic verifier suite)
 
@@ -27,6 +27,7 @@ The pipeline is explicitly designed to run cheaply on a single consumer workstat
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — Full technical design: two-tier factory, generator/verifier plugin interface, step verification, AST deduplication, saturation detection, Parquet schema, and Hugging Face layout.
 - **[ROADMAP.md](ROADMAP.md)** — Phased implementation plan from the core harness (Phase 0) through MSC2020 breadth-first waves, cross-branch bridges, validation, and expansion into code-verifiable sciences.
 - **[WAVE1_BATCH1.md](WAVE1_BATCH1.md)** — Implemented Wave 1 Batch 1 families, spec schemas, verification levels, and smoke results.
+- **[WAVE1_BATCH2.md](WAVE1_BATCH2.md)** — Implemented Wave 1 Batch 2 families, bridges, verification levels, and smoke results.
 - **[PHASE0_STATUS.md](PHASE0_STATUS.md)** — Implemented baseline, verification results, and limitations to resolve before scale.
 - **[DEVELOPMENT.md](DEVELOPMENT.md)** — Local setup, commands, quality gates, and generated-file policy.
 - **[DATASET_CARD.md](DATASET_CARD.md)** — Draft publication documentation; statistics and license remain pending.

@@ -66,7 +66,7 @@ pending.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 217 tests pass.
+- pytest: 338 tests pass.
 - `mathfactory selftest --samples 1000`: all four registered generator variants
   pass generated-answer, incorrect-candidate, and invalid-step checks.
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
@@ -103,6 +103,12 @@ pending.
    generator needs structural-key review to avoid both false merges and missed
    duplicates.
 8. **No license has been selected and no dataset has been published.**
+
+## Wave 1 Batch 2
+
+Wave 1 Batch 2 is implemented and pending external review. See
+[WAVE1_BATCH2.md](WAVE1_BATCH2.md) for the additional 6 foundational families,
+3 bridges, verification levels, and SQLite smoke results.
 
 ## Wave 1 Batch 1
 

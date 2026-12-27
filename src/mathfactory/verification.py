@@ -245,7 +245,9 @@ def _parse_ast_node(node: ast.AST) -> _ParsedExpression:
                 for argument in arguments
             ):
                 raise CandidateParseError("constant exponential argument is too large")
-            if argument_bits > 16:
+            if any(argument.expression.free_symbols for argument in arguments):
+                value_bits = argument_bits + 16
+            elif argument_bits > 16:
                 value_bits = _MAX_VALUE_BITS + 1
             else:
                 value_bits = ((1 << argument_bits) * 1443) // 1000 + 1

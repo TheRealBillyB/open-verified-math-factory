@@ -37,6 +37,10 @@ persistent deduplication is required before Wave 1 scale.
 See [WAVE1_BATCH1.md](WAVE1_BATCH1.md) for the 6 foundational families, 3 bridges,
 2 retrofitted pilots, spec schemas, verification levels, and smoke results.
 
+### Batch 2 (Implemented; Pending External Review)
+See [WAVE1_BATCH2.md](WAVE1_BATCH2.md) for the next 6 foundational families, 3
+bridges, verification levels, and smoke results.
+
 ### Priority Core MSC2020 Groups
 1. **Foundations & Discrete:** Logic & Set Theory (`03`), Combinatorics & Graph Theory (`05`), Order & Lattices (`06`), Elementary & Algebraic Number Theory (`11`).
 2. **Algebra:** Linear & Multilinear Algebra / Matrix Theory (`15`), Commutative Algebra & Polynomials (`13`), Group Theory (`20`), Field Theory & Finite Fields (`12`), Ring Theory (`16`).
