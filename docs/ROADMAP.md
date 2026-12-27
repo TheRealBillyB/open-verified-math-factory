@@ -62,3 +62,12 @@ This project uses a **breadth-first, iterative wave strategy**: build a rock-sol
 3. **Chemistry:** Stoichiometry, chemical equilibria, thermochemistry, kinetics, molecular graph properties (verified via exact solvers + `RDKit`).
 4. **Quantitative Biology:** Mendelian & population genetics, enzyme kinetics, biostatistics, bioinformatics sequence alignment/phylogenetics (strictly educational, deterministic quantitative problems).
 5. **Empirical Domains (Future / Separate Pipeline):** History, geography, and qualitative sciences require citation/source-grounding verification rather than code solvers—kept cleanly separated from the formally verified suite.
+
+---
+
+## Repository & Release Notes
+
+- **Version control:** The project currently uses a local Git repository on `main`. Generated datasets, local databases, model weights, caches, and secrets are excluded from Git.
+- **GitHub Actions:** Deferred until the project is ready to publish on GitHub. A public repository can use standard GitHub-hosted runners without consuming private-repository minutes; confirm current GitHub terms when enabling CI. Until then, run the same tests locally.
+- **Licensing direction:** Dual-license the code under `MIT OR Apache-2.0`. Select and document a separate license for the generated dataset before publication.
+- **Model-assisted audits:** External models may review verifier behavior and suggest fixes, but every confirmed bug must become a deterministic regression test. Model-audit output is not included as Tier 1 dataset content or used as training data by default.
