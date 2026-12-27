@@ -7,13 +7,17 @@ This project uses a **breadth-first, iterative wave strategy**: build a rock-sol
 ## Phase 0: Core Factory Harness (Build First)
 **Goal:** Build and test the reusable infrastructure before writing dozens of branch generators.
 
-- [ ] Repository skeleton (`src/mathfactory/`): CLI runner, worker pool (scaled for 24 CPU cores), deterministic seeding, structured logging.
-- [ ] `ProblemGenerator` & `Verifier` plugin registry + automated self-test runner (every generator must pass 1,000-problem fuzz/well-posedness tests before acceptance).
-- [ ] Verification harness supporting `L2_ANSWER_SYMBOLIC` (SymPy / Z3 / exact arithmetic) and `L3_STEPS_SYMBOLIC` (step-by-step equivalence checking).
-- [ ] Three-layer deduplication & anti-leakage engine (exact hash, near-dup MinHash, canonical AST `structure_hash` with configurable 3–5 framing cap, and `train`/`test` isolation).
-- [ ] Saturation & quality dashboard script (reports yield rate, `unique_structure_rate`, difficulty histogram, and verification-level distribution per branch).
-- [ ] ZSTD Parquet exporter matching the schema in `ARCHITECTURE.md`, plus standalone `verify_answer()` RLVR package.
-- [ ] Pilot with 2–3 contrasting generators (e.g., Linear Algebra, Combinatorics, Calculus) to validate the end-to-end pipeline.
+**Status:** Functional baseline implemented on 2026-12-27. See
+[PHASE0_STATUS.md](PHASE0_STATUS.md) for verification results and limitations;
+persistent deduplication is required before Wave 1 scale.
+
+- [x] Repository skeleton (`src/mathfactory/`): CLI runner, worker pool (scaled for 24 CPU cores), deterministic seeding, structured logging.
+- [x] `ProblemGenerator` & `Verifier` plugin registry + automated self-test runner. `mathfactory generate` runs a 1,000-case preflight per generator by default (`--skip-selftest` is available for development).
+- [x] Verification harness supporting `L2_ANSWER_SYMBOLIC` (SymPy / exact arithmetic; Z3 integration deferred) and `L3_STEPS_SYMBOLIC` (step-by-step equivalence checking).
+- [x] Three-layer deduplication & anti-leakage engine (exact hash, near-dup SimHash, canonical AST `structure_hash` with configurable 3–5 framing cap, and `train`/`test` isolation).
+- [x] Saturation & quality dashboard script (reports yield rate, `unique_structure_rate`, difficulty histogram, and verification-level distribution per branch).
+- [x] ZSTD Parquet exporter matching the schema in `ARCHITECTURE.md`, plus standalone `verify_answer()` RLVR package.
+- [x] Pilot with 2–3 contrasting generators (e.g., Linear Algebra, Combinatorics, Calculus) to validate the end-to-end pipeline.
 
 ---
 

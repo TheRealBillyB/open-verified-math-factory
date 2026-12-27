@@ -1,0 +1,47 @@
+"""Standalone-facing RLVR verification API.
+
+This package is co-located with the factory during Phase 0. It exposes a small
+row-and-candidate interface and does not import the CLI or dataset exporter.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from mathfactory.models import RawProblem
+from mathfactory.registry import create_verifier
+
+
+def _problem_from_row(row: Mapping[str, Any]) -> RawProblem:
+    msc_codes = tuple(row.get("msc_codes") or (row.get("msc_primary", ""),))
+    return RawProblem(
+        problem=str(row["problem"]),
+        final_answer=str(row.get("final_answer", "")),
+        answer_format=str(row["answer_format"]),
+        msc_codes=msc_codes,
+        msc_primary=str(row.get("msc_primary", msc_codes[0])),
+        branch_name=str(row.get("branch_name", "unknown")),
+        difficulty=int(row.get("difficulty", 1)),
+        framing_type=str(row.get("framing_type", "symbolic")),
+        solution_steps=tuple(row.get("solution_steps") or ()),
+        structure_key=str(row.get("structure_hash", "row-structure")),
+    )
+
+
+def verify_answer_details(row: Mapping[str, Any], candidate: str) -> dict[str, Any]:
+    """Return a detailed verification result for one candidate answer."""
+
+    verifier_id = str(row["verifier_id"])
+    verifier = create_verifier(verifier_id)
+    result = verifier.verify(_problem_from_row(row), candidate, steps=None)
+    return result.to_dict()
+
+
+def verify_answer(row: Mapping[str, Any], candidate: str) -> bool:
+    """Return True only if the candidate passes the row's declared verifier."""
+
+    return bool(verify_answer_details(row, candidate)["passed"])
+
+
+__all__ = ["verify_answer", "verify_answer_details"]

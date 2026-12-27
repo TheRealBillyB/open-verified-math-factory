@@ -1,0 +1,104 @@
+"""Plugin registry. Generators and verifiers are registered separately."""
+
+from __future__ import annotations
+
+import importlib
+import random
+from collections.abc import Callable, Sequence
+from typing import Protocol, TypeVar
+
+from .models import RawProblem, VerificationResult
+
+
+class ProblemGenerator(Protocol):
+    generator_id: str
+    verifier_id: str
+    msc_codes: tuple[str, ...]
+    difficulty_range: tuple[int, int]
+
+    def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
+        """Generate one problem from a caller-supplied deterministic RNG."""
+
+
+class Verifier(Protocol):
+    verifier_id: str
+
+    def verify(
+        self,
+        problem: RawProblem,
+        candidate_answer: str,
+        steps: Sequence[str] | None = None,
+    ) -> VerificationResult:
+        """Independently check a candidate answer and optional derivation steps."""
+
+
+GeneratorT = TypeVar("GeneratorT", bound=ProblemGenerator)
+VerifierT = TypeVar("VerifierT", bound=Verifier)
+
+_GENERATORS: dict[str, Callable[[], ProblemGenerator]] = {}
+_VERIFIERS: dict[str, Callable[[], Verifier]] = {}
+_BUILTINS_LOADED = False
+
+
+def register_generator(cls: type[GeneratorT]) -> type[GeneratorT]:
+    generator_id = getattr(cls, "generator_id", None)
+    if not generator_id:
+        raise ValueError("generator class must define generator_id")
+    if generator_id in _GENERATORS:
+        raise ValueError(f"duplicate generator_id: {generator_id}")
+    _GENERATORS[generator_id] = cls
+    return cls
+
+
+def register_verifier(cls: type[VerifierT]) -> type[VerifierT]:
+    verifier_id = getattr(cls, "verifier_id", None)
+    if not verifier_id:
+        raise ValueError("verifier class must define verifier_id")
+    if verifier_id in _VERIFIERS:
+        raise ValueError(f"duplicate verifier_id: {verifier_id}")
+    _VERIFIERS[verifier_id] = cls
+    return cls
+
+
+def create_generator(generator_id: str) -> ProblemGenerator:
+    load_builtin_plugins()
+    try:
+        return _GENERATORS[generator_id]()
+    except KeyError as exc:
+        raise KeyError(f"unknown generator: {generator_id}") from exc
+
+
+def create_verifier(verifier_id: str) -> Verifier:
+    load_builtin_plugins()
+    try:
+        return _VERIFIERS[verifier_id]()
+    except KeyError as exc:
+        raise KeyError(f"unknown verifier: {verifier_id}") from exc
+
+
+def generator_ids() -> tuple[str, ...]:
+    load_builtin_plugins()
+    return tuple(sorted(_GENERATORS))
+
+
+def verifier_ids() -> tuple[str, ...]:
+    load_builtin_plugins()
+    return tuple(sorted(_VERIFIERS))
+
+
+def load_builtin_plugins() -> None:
+    """Import built-in plugins once per process, including worker processes."""
+
+    global _BUILTINS_LOADED
+    if _BUILTINS_LOADED:
+        return
+    for module_name in (
+        "mathfactory.verifiers.linear_algebra",
+        "mathfactory.verifiers.combinatorics",
+        "mathfactory.verifiers.calculus",
+        "mathfactory.generators.linear_algebra",
+        "mathfactory.generators.combinatorics",
+        "mathfactory.generators.calculus",
+    ):
+        importlib.import_module(module_name)
+    _BUILTINS_LOADED = True

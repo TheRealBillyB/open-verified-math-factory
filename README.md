@@ -3,19 +3,46 @@
 Code and deterministic verification tooling for generating a clean, diverse,
 machine-verified synthetic mathematics dataset.
 
+**Status:** Phase 0 foundation implemented; dataset not yet published.
+
 ## Documentation
 
 - [Project overview](docs/README.md)
 - [Technical architecture](docs/ARCHITECTURE.md)
 - [Implementation roadmap](docs/ROADMAP.md)
+- [Phase 0 status and limitations](docs/PHASE0_STATUS.md)
+- [Development guide](docs/DEVELOPMENT.md)
+- [Contributing guidelines](docs/CONTRIBUTING.md)
+- [Draft dataset card](docs/DATASET_CARD.md)
+- [Licensing options and decision register](docs/LICENSING.md)
+
+## Quick Start
+
+```powershell
+uv sync --group dev
+uv run pytest
+uv run mathfactory selftest --samples 1000
+uv run mathfactory generate --count 25 --workers 1
+```
+
+Generated Parquet shards go under the ignored `outputs/` directory. Small
+generation manifests go under `audits/generation/` and may be committed.
 
 ## Repository Scope
 
-This repository versions the source code, tests, configuration, documentation,
-and verification tooling needed to reproduce and audit the dataset. Generated
-datasets, local databases, model weights, caches, secrets, and other large or
-local-only artifacts are intentionally excluded through `.gitignore`.
+This repository versions source code, tests, configuration, documentation, and
+verification tooling. Generated datasets, local databases, model weights,
+caches, secrets, and other large or local-only artifacts are excluded through
+`.gitignore`.
 
 The central quality rule is that every accepted dataset row must pass an
 independent deterministic verifier. Generated artifacts should remain
-reproducible from versioned code, configuration, and recorded seeds.
+reproducible from versioned code, configuration, and recorded seeds. Audit
+manifests document runs; they do not replace independent testing of verifier
+correctness.
+
+## License
+
+**License selection is pending.** Code and dataset license candidates are kept
+open in [docs/LICENSING.md](docs/LICENSING.md). Do not redistribute the project
+until the applicable licenses and notices have been selected.

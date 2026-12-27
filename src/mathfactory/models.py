@@ -1,0 +1,140 @@
+"""Core data contracts for deterministic dataset generation."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any
+
+SCHEMA_VERSION = "1.0.0"
+
+
+class VerificationLevel(StrEnum):
+    L1_ANSWER_NUMERIC = "L1_ANSWER_NUMERIC"
+    L2_ANSWER_SYMBOLIC = "L2_ANSWER_SYMBOLIC"
+    L3_STEPS_SYMBOLIC = "L3_STEPS_SYMBOLIC"
+    L4_FORMAL_PROOF = "L4_FORMAL_PROOF"
+
+
+class Tier(StrEnum):
+    TIER1_SYMBOLIC = "tier1_symbolic"
+    TIER2_ENRICHED = "tier2_enriched"
+
+
+@dataclass(frozen=True, slots=True)
+class RawProblem:
+    """A generated problem before independent verification."""
+
+    problem: str
+    final_answer: str
+    answer_format: str
+    msc_codes: tuple[str, ...]
+    msc_primary: str
+    branch_name: str
+    difficulty: int
+    framing_type: str = "symbolic"
+    solution_steps: tuple[str, ...] = ()
+    structure_key: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.problem.strip():
+            raise ValueError("problem must not be empty")
+        if not 1 <= self.difficulty <= 10:
+            raise ValueError("difficulty must be between 1 and 10")
+        if not self.msc_codes:
+            raise ValueError("at least one MSC code is required")
+        if not self.structure_key:
+            object.__setattr__(self, "structure_key", self.problem)
+
+
+@dataclass(frozen=True, slots=True)
+class GeneratedProblem:
+    """A raw problem together with its deterministic provenance."""
+
+    problem: RawProblem
+    generator_id: str
+    verifier_id: str
+    seed: int
+    structure_hash: str
+
+
+@dataclass(frozen=True, slots=True)
+class VerificationResult:
+    """The result of an independent verifier invocation."""
+
+    passed: bool
+    verifier_id: str
+    verification_level: VerificationLevel | None = None
+    checks: tuple[str, ...] = ()
+    errors: tuple[str, ...] = ()
+    details: Mapping[str, Any] = field(default_factory=dict)
+    candidate_answer_sha256: str | None = None
+    problem_sha256: str | None = None
+    steps_sha256: str | None = None
+
+    def __bool__(self) -> bool:
+        return self.passed
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "passed": self.passed,
+            "verifier_id": self.verifier_id,
+            "verification_level": (
+                self.verification_level.value if self.verification_level is not None else None
+            ),
+            "checks": list(self.checks),
+            "errors": list(self.errors),
+            "details": dict(self.details),
+            "candidate_answer_sha256": self.candidate_answer_sha256,
+            "problem_sha256": self.problem_sha256,
+            "steps_sha256": self.steps_sha256,
+        }
+
+
+@dataclass(frozen=True, slots=True)
+class DatasetRecord:
+    """A row matching the public Parquet schema."""
+
+    id: str
+    split: str
+    tier: str
+    msc_primary: str
+    msc_codes: tuple[str, ...]
+    branch_name: str
+    is_cross_branch: bool
+    difficulty: int
+    framing_type: str
+    problem: str
+    solution_steps: tuple[str, ...]
+    final_answer: str
+    answer_format: str
+    verification_level: str
+    verifier_id: str
+    generator_id: str
+    seed: int
+    structure_hash: str
+    provenance: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "split": self.split,
+            "tier": self.tier,
+            "msc_primary": self.msc_primary,
+            "msc_codes": list(self.msc_codes),
+            "branch_name": self.branch_name,
+            "is_cross_branch": self.is_cross_branch,
+            "difficulty": self.difficulty,
+            "framing_type": self.framing_type,
+            "problem": self.problem,
+            "solution_steps": list(self.solution_steps),
+            "final_answer": self.final_answer,
+            "answer_format": self.answer_format,
+            "verification_level": self.verification_level,
+            "verifier_id": self.verifier_id,
+            "generator_id": self.generator_id,
+            "seed": self.seed,
+            "structure_hash": self.structure_hash,
+            "provenance": self.provenance,
+        }

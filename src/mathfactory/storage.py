@@ -1,0 +1,230 @@
+"""Verified-only ZSTD Parquet export and deterministic row construction."""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Iterable
+from pathlib import Path
+from typing import Any
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from .models import (
+    SCHEMA_VERSION,
+    DatasetRecord,
+    GeneratedProblem,
+    VerificationLevel,
+    VerificationResult,
+)
+from .seeding import deterministic_problem_id
+from .verification import (
+    candidate_answer_sha256,
+    problem_fingerprint,
+    steps_fingerprint,
+)
+
+DATASET_SCHEMA = pa.schema(
+    [
+        pa.field("id", pa.string(), nullable=False),
+        pa.field("split", pa.string(), nullable=False),
+        pa.field("tier", pa.string(), nullable=False),
+        pa.field("msc_primary", pa.string(), nullable=False),
+        pa.field("msc_codes", pa.list_(pa.string()), nullable=False),
+        pa.field("branch_name", pa.string(), nullable=False),
+        pa.field("is_cross_branch", pa.bool_(), nullable=False),
+        pa.field("difficulty", pa.int8(), nullable=False),
+        pa.field("framing_type", pa.string(), nullable=False),
+        pa.field("problem", pa.string(), nullable=False),
+        pa.field("solution_steps", pa.list_(pa.string()), nullable=False),
+        pa.field("final_answer", pa.string(), nullable=False),
+        pa.field("answer_format", pa.string(), nullable=False),
+        pa.field("verification_level", pa.string(), nullable=False),
+        pa.field("verifier_id", pa.string(), nullable=False),
+        pa.field("generator_id", pa.string(), nullable=False),
+        pa.field("seed", pa.int64(), nullable=False),
+        pa.field("structure_hash", pa.string(), nullable=False),
+        pa.field("provenance", pa.string(), nullable=False),
+    ],
+    metadata={
+        b"mathfactory_schema_version": SCHEMA_VERSION.encode("ascii"),
+    },
+)
+
+
+def build_dataset_record(
+    generated: GeneratedProblem,
+    verification: VerificationResult,
+    *,
+    split: str,
+) -> DatasetRecord:
+    if not verification.passed:
+        raise ValueError("unverified rows cannot enter dataset storage")
+    if verification.verifier_id != generated.verifier_id:
+        raise ValueError("verification result came from a different verifier")
+    expected_candidate_hash = candidate_answer_sha256(generated.problem.final_answer)
+    if verification.candidate_answer_sha256 != expected_candidate_hash:
+        raise ValueError("verification does not certify the stored final answer")
+    expected_problem_hash = problem_fingerprint(generated.problem.problem)
+    if verification.problem_sha256 != expected_problem_hash:
+        raise ValueError("verification does not certify the stored problem")
+    expected_steps_hash = steps_fingerprint(generated.problem.solution_steps)
+    if generated.problem.solution_steps:
+        if verification.steps_sha256 != expected_steps_hash:
+            raise ValueError("verification does not certify the stored solution steps")
+    elif verification.steps_sha256 not in {None, steps_fingerprint(())}:
+        raise ValueError("verification steps do not match the stored empty steps")
+    if verification.verification_level not in {
+        VerificationLevel.L2_ANSWER_SYMBOLIC,
+        VerificationLevel.L3_STEPS_SYMBOLIC,
+        VerificationLevel.L4_FORMAL_PROOF,
+    }:
+        raise ValueError("row does not meet the minimum symbolic verification level")
+    if generated.problem.solution_steps and verification.verification_level not in {
+        VerificationLevel.L3_STEPS_SYMBOLIC,
+        VerificationLevel.L4_FORMAL_PROOF,
+    }:
+        raise ValueError("stored solution steps were not verified at L3 or L4")
+    if (
+        verification.verification_level is VerificationLevel.L3_STEPS_SYMBOLIC
+        and not generated.problem.solution_steps
+    ):
+        raise ValueError("L3 row has no solution steps")
+    if split not in {"train", "test"}:
+        raise ValueError("split must be train or test")
+
+    problem = generated.problem
+    return DatasetRecord(
+        id=deterministic_problem_id(
+            generator_id=generated.generator_id,
+            seed=generated.seed,
+            problem=problem.problem,
+            final_answer=problem.final_answer,
+        ),
+        split=split,
+        tier="tier1_symbolic",
+        msc_primary=problem.msc_primary,
+        msc_codes=problem.msc_codes,
+        branch_name=problem.branch_name,
+        is_cross_branch=len({code[:2] for code in problem.msc_codes}) > 1,
+        difficulty=problem.difficulty,
+        framing_type=problem.framing_type,
+        problem=problem.problem,
+        solution_steps=problem.solution_steps,
+        final_answer=problem.final_answer,
+        answer_format=problem.answer_format,
+        verification_level=verification.verification_level.value,
+        verifier_id=generated.verifier_id,
+        generator_id=generated.generator_id,
+        seed=generated.seed,
+        structure_hash=generated.structure_hash,
+        provenance="programmatic_only",
+    )
+
+
+class VerifiedParquetWriter:
+    """Buffer verified records and roll them into ZSTD-compressed shards."""
+
+    def __init__(
+        self,
+        output_dir: str | Path,
+        *,
+        rows_per_shard: int = 100_000,
+        compression_level: int = 9,
+    ) -> None:
+        if rows_per_shard < 1:
+            raise ValueError("rows_per_shard must be positive")
+        self.output_dir = Path(output_dir)
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.rows_per_shard = rows_per_shard
+        self.compression_level = compression_level
+        self._buffer: list[dict[str, Any]] = []
+        self._shard_index = 0
+        self.files: list[Path] = []
+
+    def write(
+        self,
+        generated: GeneratedProblem,
+        verification: VerificationResult,
+        *,
+        split: str,
+    ) -> DatasetRecord:
+        record = build_dataset_record(generated, verification, split=split)
+        self._buffer.append(record.to_dict())
+        if len(self._buffer) >= self.rows_per_shard:
+            self.flush()
+        return record
+
+    def flush(self) -> Path | None:
+        if not self._buffer:
+            return None
+        path = self.output_dir / f"part-{self._shard_index:05d}.parquet"
+        temporary = path.with_suffix(".parquet.tmp")
+        if path.exists() or temporary.exists():
+            raise FileExistsError(f"refusing to overwrite existing shard: {path}")
+        table = pa.Table.from_pylist(self._buffer, schema=DATASET_SCHEMA)
+        pq.write_table(
+            table,
+            temporary,
+            compression="zstd",
+            compression_level=self.compression_level,
+            use_dictionary=True,
+        )
+        temporary.replace(path)
+        self.files.append(path)
+        self._buffer.clear()
+        self._shard_index += 1
+        return path
+
+    def close(self) -> list[Path]:
+        self.flush()
+        return list(self.files)
+
+
+def read_parquet_rows(path: str | Path) -> list[dict[str, Any]]:
+    table = pq.read_table(path)
+    return table.to_pylist()
+
+
+def validate_parquet_split_isolation(
+    paths: Iterable[str | Path],
+) -> dict[str, int]:
+    """Check train/test structure disjointness over exported Parquet rows."""
+
+    train: set[str] = set()
+    test: set[str] = set()
+    file_count = 0
+    row_count = 0
+    for path in paths:
+        file_count += 1
+        table = pq.read_table(path, columns=["structure_hash", "split"])
+        for row in table.to_pylist():
+            row_count += 1
+            structure_hash = str(row["structure_hash"])
+            split = row["split"]
+            if split == "train":
+                train.add(structure_hash)
+            elif split == "test":
+                test.add(structure_hash)
+            else:
+                raise ValueError(f"unknown split value: {split!r}")
+    overlap = train & test
+    if overlap:
+        raise AssertionError(
+            f"structure_hash leakage across exported rows: {len(overlap)} structures"
+        )
+    return {
+        "files": file_count,
+        "rows": row_count,
+        "train_structures": len(train),
+        "test_structures": len(test),
+        "overlap": 0,
+    }
+
+
+def sha256_file(path: str | Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()

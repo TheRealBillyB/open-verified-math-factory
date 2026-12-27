@@ -97,23 +97,42 @@ Every record declares its exact verification rigor so trainers can filter by str
 - **Formal Proofs (selected branches):** Lean 4 (via subprocess/server pool) for proof-heavy branches like abstract algebra, real analysis, logic, and topology.
 - **Storage & Dedup:** SQLite/LMDB/RocksDB (or DuckDB) for fast local deduplication & metadata indexing; `pyarrow` for ZSTD-compressed Parquet shards.
 
-### Generator Interface (Conceptual)
-Every branch module implements a small, uniform interface:
+### Generator and Verifier Interfaces (Implemented Contract)
+
+Generation and verification are registered separately so a generator cannot
+silently grade its own homework:
+
 ```python
 class ProblemGenerator(Protocol):
     generator_id: str          # e.g. "msc34_coupled_linear_ode_v1"
-    msc_codes: list[str]       # e.g. ["34A30", "15A18"]
-    difficulty_range: tuple[int, int]  # e.g. (3, 8) on 1..10 scale
+    verifier_id: str           # independently registered verifier
+    msc_codes: tuple[str, ...] # e.g. ("34A30", "15A18")
+    difficulty_range: tuple[int, int]
 
     def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
         ...
 
-    def verify(self, problem: RawProblem, candidate_answer: str, steps: list[str] | None = None) -> VerificationResult:
+
+class Verifier(Protocol):
+    verifier_id: str           # exact module + version
+
+    def verify(
+        self,
+        problem: RawProblem,
+        candidate_answer: str,
+        steps: Sequence[str] | None = None,
+    ) -> VerificationResult:
         ...
 ```
-Separating `verify()` into a pure, stateless function lets the exact same code act as:
+
+Keeping `verify()` as a pure, stateless function lets the same verifier act as:
 1. The **ingestion gate** while building the dataset, and
 2. The **standalone RLVR grader** published alongside the dataset on Hugging Face.
+
+A passing `VerificationResult` is bound to the exact problem text, supplied
+solution steps, and candidate-answer string by SHA-256. The Parquet writer rejects a result from a different verifier or a
+result that certifies a different problem, steps, or answer than those stored in
+the row.
 
 ---
 
@@ -126,14 +145,15 @@ Separating `verify()` into a pure, stateless function lets the exact same code a
 ### Three-Layer Gate
 1. **Exact & Near-Duplicate Text Gate:**
    - Normalized SHA-256 hash of problem text (zero exact duplicates allowed).
-   - MinHash / SimHash near-duplicate check within each branch to block trivially reworded copies.
+   - MinHash / SimHash near-duplicate check within each branch to block trivially reworded copies. The implemented Phase 0 gate uses SimHash only within the same `structure_hash`; distinct structures are not rejected solely because short template text looks similar.
 2. **Canonical Structural AST Hash:**
-   - Parse the core mathematical statement into a canonical form: alpha-rename bound/free variables (`x, y, t -> v0, v1, v2`), normalize commutative term ordering, and optionally abstract literal constants into structural type slots (keeping small special constants like `0, 1, -1, 2` intact).
+   - Parse the core mathematical statement into a canonical form: alpha-rename bound/free variables (`x, y, t -> v0, v1, v2`), normalize commutative term ordering, and optionally abstract literal constants into structural type slots (keeping small special constants like `0, 1, -1, 2` intact). Integer exponent values are preserved so `x**3` and `x**5` remain distinct.
    - Store `structure_hash` on every row.
    - Enforce a **configurable framing cap** per `structure_hash` (default: **max 3–5 rows**, requiring each row sharing a `structure_hash` to have a distinct `framing_type` such as `symbolic`, `word_problem`, `inverse`, `error_detection`, or `proof`).
 3. **Strict Train / Test Isolation:**
    - Split assignment (`train` vs. `test`) is determined by `structure_hash` (not individual row ID).
    - **Rule:** If a `structure_hash` is assigned to `test`, *zero* variants of that structure may appear in `train`. This guarantees an uncontaminated evaluation split.
+   - **Dataset-wide policy:** Phase 0 uses `split_policy_version=v1`, a fixed seed independent of the generation master seed, and `test_fraction=0.05`. Changing the policy requires a new dataset version. Exported shards are checked individually and can be checked together with `mathfactory check-splits`.
 
 ---
 
@@ -142,10 +162,11 @@ Separating `verify()` into a pure, stateless function lets the exact same code a
 Instead of forcing an arbitrary fixed count (e.g., 10,000) on every branch, each branch uses **soft caps during breadth-first waves** and **automatic saturation stopping** during depth waves:
 
 1. **Novelty Yield Metric:**
-   - Measure over sliding windows of $N = 1,000$ generated attempts:
+   - Measure over sliding windows of $N = 1,000$ generated attempts (not only accepted/verified rows):
      - `unique_structure_rate`: fraction producing a previously unseen `structure_hash`.
      - `technique_combo_gain`: new combinations of `(msc_codes, solver_rules_used, difficulty_tier)`.
-   - When `unique_structure_rate` drops below a threshold (e.g., `< 15%`) across two consecutive windows, flag that generator as **saturated** and stop expanding it until new compositional rules or harder templates are added.
+   - When `unique_structure_rate` drops below a threshold (e.g., `< 15%`) across two consecutive windows, flag that generator as **saturated** and stop scheduling it at the next deterministic batch boundary until new compositional rules or harder templates are added.
+   - Fixed batch boundaries make stop decisions independent of worker count.
 2. **Difficulty Calibration & Easy-Tier Cap:**
    - Tag every problem with an estimated `difficulty` (`1` = elementary through `10` = research/olympiad/graduate).
    - Periodically benchmark a small sample (e.g., 200 problems per branch/tier) against a fast local baseline model (7B–8B).
