@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import importlib
 import random
-from collections.abc import Callable, Sequence
-from typing import Protocol, TypeVar
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, Protocol, TypeVar
 
 from .models import RawProblem, VerificationResult
 
@@ -30,6 +30,19 @@ class Verifier(Protocol):
         steps: Sequence[str] | None = None,
     ) -> VerificationResult:
         """Independently check a candidate answer and optional derivation steps."""
+
+
+class SpecVerifier(Protocol):
+    verifier_id: str
+    supported_spec_versions: tuple[int, ...]
+
+    def verify_spec(
+        self,
+        spec: Mapping[str, Any],
+        candidate_answer: str,
+        steps: Sequence[str] | None = None,
+    ) -> VerificationResult:
+        """Verify a candidate from a canonical machine-readable problem spec."""
 
 
 GeneratorT = TypeVar("GeneratorT", bound=ProblemGenerator)

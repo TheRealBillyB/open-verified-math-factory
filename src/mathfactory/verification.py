@@ -328,6 +328,8 @@ def matrix_from_json(candidate: str, *, rows: int, columns: int = 1) -> sp.Matri
         for item in row:
             if isinstance(item, bool) or not isinstance(item, (int, str)):
                 raise CandidateParseError("matrix entries must be exact integers or expressions")
+            if isinstance(item, int) and abs(item).bit_length() > _MAX_INTEGER_BITS:
+                raise CandidateParseError("matrix integer entry is too large")
             converted.append(
                 parse_sympy_expression(item) if isinstance(item, str) else sp.Integer(item)
             )

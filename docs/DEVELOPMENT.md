@@ -23,9 +23,11 @@ uv run mathfactory list-plugins
 # Run deterministic generator/verifier fuzz tests.
 uv run mathfactory selftest --samples 1000
 
-# Generate a small local pilot into the ignored outputs/ directory.
-# This also runs the 1,000-case preflight unless --skip-selftest is supplied.
-uv run mathfactory generate --count 25 --workers 1
+# Generate with the persistent SQLite dedup backend.
+uv run mathfactory generate --count 25 --workers 1 --dedup-backend sqlite --dedup-path outputs/dedup.sqlite
+
+# Reproduce the 1M-candidate backend equivalence/performance benchmark.
+uv run python benchmarks/dedup_1m.py
 
 # Verify train/test structure isolation across all exported shards.
 uv run mathfactory check-splits --dataset-root outputs/tier1

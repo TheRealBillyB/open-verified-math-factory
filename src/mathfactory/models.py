@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
-SCHEMA_VERSION = "1.0.0"
+SCHEMA_VERSION = "2.0.0"
 
 
 class VerificationLevel(StrEnum):
@@ -36,6 +36,8 @@ class RawProblem:
     framing_type: str = "symbolic"
     solution_steps: tuple[str, ...] = ()
     structure_key: str = ""
+    problem_spec: Mapping[str, Any] | None = None
+    spec_hash: str | None = None
 
     def __post_init__(self) -> None:
         if not self.problem.strip():
@@ -44,8 +46,16 @@ class RawProblem:
             raise ValueError("difficulty must be between 1 and 10")
         if not self.msc_codes:
             raise ValueError("at least one MSC code is required")
+        if self.problem_spec is not None:
+            from .spec import canonical_spec_json, spec_fingerprint
+
+            canonical_spec_json(self.problem_spec)
+            object.__setattr__(self, "spec_hash", spec_fingerprint(self.problem_spec))
+        elif self.spec_hash is not None:
+            raise ValueError("spec_hash requires problem_spec")
         if not self.structure_key:
-            object.__setattr__(self, "structure_key", self.problem)
+            fallback = self.spec_hash if self.spec_hash is not None else self.problem
+            object.__setattr__(self, "structure_key", fallback)
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +82,7 @@ class VerificationResult:
     candidate_answer_sha256: str | None = None
     problem_sha256: str | None = None
     steps_sha256: str | None = None
+    problem_spec_sha256: str | None = None
 
     def __bool__(self) -> bool:
         return self.passed
@@ -89,6 +100,7 @@ class VerificationResult:
             "candidate_answer_sha256": self.candidate_answer_sha256,
             "problem_sha256": self.problem_sha256,
             "steps_sha256": self.steps_sha256,
+            "problem_spec_sha256": self.problem_spec_sha256,
         }
 
 
@@ -106,6 +118,8 @@ class DatasetRecord:
     difficulty: int
     framing_type: str
     problem: str
+    problem_spec: str | None
+    spec_hash: str | None
     solution_steps: tuple[str, ...]
     final_answer: str
     answer_format: str
@@ -128,6 +142,8 @@ class DatasetRecord:
             "difficulty": self.difficulty,
             "framing_type": self.framing_type,
             "problem": self.problem,
+            "problem_spec": self.problem_spec,
+            "spec_hash": self.spec_hash,
             "solution_steps": list(self.solution_steps),
             "final_answer": self.final_answer,
             "answer_format": self.answer_format,

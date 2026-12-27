@@ -44,6 +44,29 @@ def test_verifier_rejects_mutant_answer_and_steps(generator_id: str) -> None:
     assert not verifier.verify(problem, problem.final_answer, bad_steps).passed
 
 
+def test_linear_framings_share_spec_and_structure() -> None:
+    seed = 123456
+    symbolic = create_generator("msc15_linear_system_v1").generate(rng_for(seed), 4)
+    word = create_generator("msc15_linear_system_word_v1").generate(rng_for(seed), 4)
+
+    assert symbolic.problem_spec == word.problem_spec
+    assert symbolic.spec_hash == word.spec_hash
+    assert symbolic.structure_key == word.structure_key
+    assert symbolic.framing_type == "symbolic"
+    assert word.framing_type == "word_problem"
+    assert symbolic.problem != word.problem
+
+    verifier = create_verifier("msc15_linear_system_verifier_v1")
+    symbolic_result = verifier.verify(
+        symbolic,
+        symbolic.final_answer,
+        symbolic.solution_steps,
+    )
+    word_result = verifier.verify(word, word.final_answer, word.solution_steps)
+    assert symbolic_result.passed, symbolic_result.errors
+    assert word_result.passed, word_result.errors
+
+
 @pytest.mark.parametrize("generator_id", generator_ids())
 def test_selftest_and_generation_share_rng_sequence(generator_id: str) -> None:
     from mathfactory.pipeline import (

@@ -161,6 +161,12 @@ def test_canonical_constant_placeholders_follow_structure_not_numeric_order() ->
     )
 
 
+def test_canonical_structure_preserves_noncommutative_argument_order() -> None:
+    x = sp.symbols("x")
+    assert canonical_sympy_structure(sp.Mod(x, 5)) != canonical_sympy_structure(sp.Mod(5, x))
+    assert canonical_sympy_structure(sp.Lt(x, 5)) != canonical_sympy_structure(sp.Lt(5, x))
+
+
 def test_canonical_sympy_structure_alpha_renames_and_abstracts_constants() -> None:
     x, y = sp.symbols("x y")
     assert canonical_sympy_structure(x**2 + 3 * x) == canonical_sympy_structure(y**2 + 3 * y)

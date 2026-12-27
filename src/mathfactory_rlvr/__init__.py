@@ -11,10 +11,19 @@ from typing import Any
 
 from mathfactory.models import RawProblem
 from mathfactory.registry import create_verifier
+from mathfactory.spec import parse_spec_json
 
 
 def _problem_from_row(row: Mapping[str, Any]) -> RawProblem:
     msc_codes = tuple(row.get("msc_codes") or (row.get("msc_primary", ""),))
+    raw_spec = row.get("problem_spec")
+    if isinstance(raw_spec, str):
+        problem_spec = parse_spec_json(raw_spec)
+    elif isinstance(raw_spec, Mapping):
+        problem_spec = dict(raw_spec)
+    else:
+        problem_spec = None
+    spec_hash = row.get("spec_hash")
     return RawProblem(
         problem=str(row["problem"]),
         final_answer=str(row.get("final_answer", "")),
@@ -26,6 +35,8 @@ def _problem_from_row(row: Mapping[str, Any]) -> RawProblem:
         framing_type=str(row.get("framing_type", "symbolic")),
         solution_steps=tuple(row.get("solution_steps") or ()),
         structure_key=str(row.get("structure_hash", "row-structure")),
+        problem_spec=problem_spec,
+        spec_hash=str(spec_hash) if spec_hash is not None else None,
     )
 
 

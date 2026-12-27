@@ -69,6 +69,12 @@ def build_parser() -> argparse.ArgumentParser:
     generate.add_argument("--generator", action="append", dest="generators")
     generate.add_argument("--output", type=Path, default=Path("outputs/tier1"))
     generate.add_argument("--manifest-dir", type=Path, default=Path("audits/generation"))
+    generate.add_argument(
+        "--dedup-backend",
+        choices=("memory", "sqlite"),
+        default="memory",
+    )
+    generate.add_argument("--dedup-path", type=Path)
     generate.add_argument("--framing-cap", type=int, default=5)
     generate.add_argument("--shard-size", type=int, default=100_000)
     generate.add_argument("--run-id")
@@ -131,6 +137,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             workers=args.workers,
             output_dir=args.output,
             manifest_dir=args.manifest_dir,
+            dedup_backend=args.dedup_backend,
+            dedup_path=args.dedup_path,
             framing_cap=args.framing_cap,
             rows_per_shard=args.shard_size,
             require_selftest=not args.skip_selftest,

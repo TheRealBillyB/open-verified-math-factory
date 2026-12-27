@@ -1,7 +1,22 @@
 # Framing-Independent Verification Design
 
-**Status:** Proposed for adoption before Wave 1 generator expansion  
+**Status:** Implemented for the linear-system pilot; required for Wave 1 expansion
 **Scope:** Multi-framing Tier 1 generation and Tier 2 natural-language enrichment
+
+## Implementation Status
+
+The linear-system pilot now has a canonical spec and two registered framings:
+
+- `msc15_linear_system_v1` (`symbolic`)
+- `msc15_linear_system_word_v1` (`word_problem`)
+
+For the same seed, both produce the same `problem_spec`, `spec_hash`,
+`structure_key`, answer, and steps, but different prose. The verifier exposes a
+`verify_spec()` entry point and the pipeline stores `problem_spec` as canonical
+JSON plus `spec_hash` in Parquet. Verification receipts also bind
+`problem_spec_sha256`.
+
+The other two pilot verifiers remain legacy prose-based until they are migrated.
 
 ## Problem
 

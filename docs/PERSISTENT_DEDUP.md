@@ -1,13 +1,26 @@
 # Persistent Deduplication Recommendation
 
-**Status:** Recommended before Wave 1 volume generation
+**Status:** Implemented in `src/mathfactory/dedup_sqlite.py`; benchmarked at 1M candidates
+
+## Implementation Notes
+
+Use `--dedup-backend sqlite` (optionally `--dedup-path`) to select the
+persistent sink. The default remains `memory` for lightweight tests and pilots.
+
+The implementation includes:
+
+- Single-writer SQLite transactions aligned with fixed generation batches.
+- Two-phase Parquet publication: temporary shard, SQLite commit, atomic rename.
+- Recovery of committed-but-unpublished shards using the `batches` table.
+- Fingerprints stored as 8-byte BLOBs covering the full unsigned 64-bit range.
+- Schema versioning, per-batch metadata, and database hashes in run manifests.
 
 ## Current Limitation
 
-`DedupGate` is an in-memory, single-process sink. It is deterministic and easy to
-test, but its memory use grows with every exact hash, structure, framing, and
-near-duplicate fingerprint. It is not suitable for 10M–30M rows or crash-safe
-resume.
+The in-memory gate remains available and is still the default. It is suitable for
+tests and small pilots, but its memory use grows with every exact hash,
+structure, framing, and near-duplicate fingerprint. Use the SQLite backend for
+Wave 1 volume.
 
 ## Recommendation
 
@@ -25,8 +38,8 @@ to LMDB/RocksDB only if measurements show SQLite is the bottleneck.
 - Process batches in the same deterministic order as export.
 - Commit once per fixed generation batch, in batch order. First-wins outcomes
   must remain independent of worker count.
-- Record the database path, schema version, and pre/post-run database hashes in
-  the audit manifest. A run's accepted rows depend on prior dedup state, so the
+- Record the database path, schema version, and post-run database hash in the
+  audit manifest. A run's accepted rows depend on prior dedup state, so the
   snapshot identity is part of reproducibility.
 
 ### Suggested Schema
@@ -112,12 +125,14 @@ in-memory implementation so backend choice does not change acceptance.
 
 ### Crash Recovery
 
-- Commit batch transactions atomically with a small `run_progress` record.
-- On restart, resume at the first uncommitted deterministic batch.
+- Commit batch transactions atomically with a `batches` record.
+- On restart, recover only batches not yet marked `published`; verify hashes and
+  row counts, publish the shard, and mark the batch published.
 - Re-running an already committed batch must be detected by batch ID rather
   than silently double-counting it.
 - Keep Parquet shard writes and the dedup transaction coordinated: write to a
   temporary shard, commit dedup, then atomically rename the shard.
+- Remove uncommitted temporary shards only after recovery has completed.
 
 ### Benchmark Gate
 
@@ -127,5 +142,27 @@ Before Wave 1 volume:
 2. Compare decisions, splits, and row order exactly.
 3. Measure rows/second, database size, commit latency, and recovery behavior.
 4. Only then tune page size/cache or consider LMDB/RocksDB.
+
+### 1M-Candidate Result
+
+`benchmarks/dedup_1m.py` replayed 1,000,000 candidates (1,000 per batch) through
+both backends with identical decisions, splits, and rejection counts.
+
+| Metric | Result |
+|---|---:|
+| Accepted | 749,498 |
+| Rejected | 250,502 |
+| Exact duplicates rejected | 752 |
+| Framing-cap rejections | 248,846 |
+| Framing-type rejections | 904 |
+| In-memory time | 25.04 s |
+| SQLite time | 119.07 s |
+| SQLite database size | 117.2 MB |
+| Decision stream SHA-256 | `2e6596863d8806da17b3092a4666a5dc973d2d586f23a1843e7da34ae58a72e3` |
+
+SQLite is slower per candidate (roughly 8.4k candidates/s versus 40k in this
+run) because of indexed reads/writes, but it provides bounded memory and
+crash-safe resume. The result is recorded in
+`benchmarks/results/dedup_1m.json`.
 
 The interface, not the backend, should be the long-lived contract.

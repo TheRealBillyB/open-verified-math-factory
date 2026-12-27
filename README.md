@@ -3,7 +3,7 @@
 Code and deterministic verification tooling for generating a clean, diverse,
 machine-verified synthetic mathematics dataset.
 
-**Status:** Phase 0 foundation implemented; dataset not yet published.
+**Status:** Phase 0 and pre-Wave-1 hardening complete; Wave 1 breadth generation pending.
 
 ## Documentation
 
@@ -17,6 +17,7 @@ machine-verified synthetic mathematics dataset.
 - [Framing-independent verification design](docs/FRAMING_AND_VERIFICATION.md)
 - [Persistent dedup recommendation](docs/PERSISTENT_DEDUP.md)
 - [Licensing options and decision register](docs/LICENSING.md)
+- [1M dedup benchmark result](benchmarks/results/dedup_1m.json)
 
 ## Quick Start
 

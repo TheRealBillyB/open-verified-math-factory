@@ -35,6 +35,10 @@ def make_structure_hash(generator_id: str, structure_key: str) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def _is_order_insensitive(node: sp.Basic) -> bool:
+    return isinstance(node, (sp.Add, sp.Mul)) and node.is_commutative is True
+
+
 def _shape_key(node: sp.Basic) -> tuple[object, ...]:
     """Return a coefficient-independent structural ordering key."""
 
@@ -50,14 +54,16 @@ def _shape_key(node: sp.Basic) -> tuple[object, ...]:
         return ("number", value)
     if node.is_Atom:
         return ("atom", sp.srepr(node))
-    return (
-        node.func.__name__,
-        tuple(sorted((_shape_key(argument) for argument in node.args), key=repr)),
-    )
+    arguments = [_shape_key(argument) for argument in node.args]
+    if _is_order_insensitive(node):
+        arguments.sort(key=repr)
+    return (node.func.__name__, tuple(arguments))
 
 
 def _ordered_arguments(node: sp.Basic) -> list[sp.Basic]:
-    return sorted(node.args, key=_shape_key)
+    if _is_order_insensitive(node):
+        return sorted(node.args, key=_shape_key)
+    return list(node.args)
 
 
 def _assign_constant_placeholders(
@@ -103,10 +109,8 @@ def _replace_abstractable_constants(
     if node.is_Atom:
         return node
     arguments = [_replace_abstractable_constants(argument, constant_map) for argument in node.args]
-    if isinstance(node, (sp.Add, sp.Mul)):
+    if _is_order_insensitive(node):
         arguments = sorted(arguments, key=_shape_key)
-        return node.func(*arguments, evaluate=False)
-    arguments = sorted(arguments, key=_shape_key)
     return node.func(*arguments)
 
 
@@ -275,6 +279,21 @@ class DedupGate:
         test = {key for key, entry in self.structures.items() if entry.split == "test"}
         if not train.isdisjoint(test):
             raise AssertionError("structure_hash leakage between train and test")
+
+    def begin_batch(self) -> None:
+        return None
+
+    def commit_batch(self, **kwargs: object) -> None:
+        return None
+
+    def rollback_batch(self) -> None:
+        return None
+
+    def structure_count(self) -> int:
+        return len(self.structures)
+
+    def close(self) -> None:
+        return None
 
     def export_state(self) -> dict[str, object]:
         """Return a JSON-serializable snapshot for local audit metadata."""

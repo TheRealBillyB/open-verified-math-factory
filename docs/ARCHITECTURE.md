@@ -195,6 +195,8 @@ Instead of forcing an arbitrary fixed count (e.g., 10,000) on every branch, each
 | `difficulty` | `int8` | Calibrated difficulty tier (`1`–`10`) |
 | `framing_type` | `string` | `"symbolic"`, `"word_problem"`, `"proof"`, `"inverse"`, `"error_detection"` |
 | `problem` | `string` | The problem statement (clean LaTeX + plain text) |
+| `problem_spec` | `string?` | Canonical JSON machine-readable specification, or null for legacy rows |
+| `spec_hash` | `string?` | SHA-256 of canonical `problem_spec`, or null for legacy rows |
 | `solution_steps` | `list<string>` | Ordered, verified derivation steps (structured or natural language) |
 | `final_answer` | `string` | Canonical machine-checkable final answer |
 | `answer_format` | `string` | Expected parser format (`"sympy_expr"`, `"exact_int"`, `"exact_rational"`, `"set"`, `"matrix"`, `"lean4_proof"`, etc.) |
@@ -204,6 +206,9 @@ Instead of forcing an arbitrary fixed count (e.g., 10,000) on every branch, each
 | `seed` | `int64` | Deterministic RNG seed for full reproducibility |
 | `structure_hash` | `string` | Canonical AST fingerprint for dedup & framing balance |
 | `provenance` | `string` | `"programmatic_only"` or model ID + license used for Tier 2 phrasing |
+
+Schema version `2.0.0` adds the optional `problem_spec` and `spec_hash` columns.
+Legacy rows use null for both.
 
 ### Hugging Face Repository Structure
 Designed to work cleanly at 500k rows **and** scale smoothly to 10M–30M+ rows (~20–60 GB ZSTD Parquet):

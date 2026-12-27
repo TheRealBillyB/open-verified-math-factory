@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import copy
+from dataclasses import replace
+
 import pytest
 import sympy as sp
 
@@ -118,6 +121,34 @@ def test_linear_verifier_accepts_non_integer_rational_steps() -> None:
     )
     assert result.passed, result.errors
     assert result.verification_level is VerificationLevel.L3_STEPS_SYMBOLIC
+
+
+def test_linear_spec_verifier_ignores_prose() -> None:
+    from mathfactory.registry import create_generator
+    from mathfactory.seeding import rng_for
+
+    problem = create_generator("msc15_linear_system_v1").generate(rng_for(123), 4)
+    verifier = create_verifier("msc15_linear_system_verifier_v1")
+
+    altered_prose = replace(problem, problem="unrelated prose with no template")
+    prose_result = verifier.verify(
+        altered_prose,
+        problem.final_answer,
+        problem.solution_steps,
+    )
+    assert prose_result.passed, prose_result.errors
+
+    mutated_spec = copy.deepcopy(problem.problem_spec)
+    assert mutated_spec is not None
+    mutated_spec["inputs"]["b"][0][0] += 1
+    mutated_problem = replace(problem, problem_spec=mutated_spec)
+    assert mutated_problem.spec_hash != problem.spec_hash
+    spec_result = verifier.verify(
+        mutated_problem,
+        problem.final_answer,
+        problem.solution_steps,
+    )
+    assert not spec_result.passed
 
 
 def test_singular_linear_system_is_not_well_posed() -> None:

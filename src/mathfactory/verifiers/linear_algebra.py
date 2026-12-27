@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from typing import Any
 
 import sympy as sp
 
 from ..models import RawProblem, VerificationLevel, VerificationResult
 from ..registry import register_verifier
+from ..spec import spec_fingerprint
 from ..verification import (
     CandidateParseError,
     candidate_answer_sha256,
@@ -43,6 +46,8 @@ def _exact_integer_matrix(data: object) -> sp.Matrix:
         for item in row:
             if isinstance(item, bool) or not isinstance(item, int):
                 raise CandidateParseError("matrix entries must be exact integers")
+            if abs(item).bit_length() > 4096:
+                raise CandidateParseError("matrix entries exceed the size limit")
     if width is None or width > 8:
         raise CandidateParseError("matrix exceeds the verifier size limit")
     return sp.Matrix(data)
@@ -51,6 +56,7 @@ def _exact_integer_matrix(data: object) -> sp.Matrix:
 @register_verifier
 class LinearSystemVerifier:
     verifier_id = "msc15_linear_system_verifier_v1"
+    supported_spec_versions = (1,)
 
     def verify(
         self,
@@ -58,9 +64,102 @@ class LinearSystemVerifier:
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> VerificationResult:
+        if problem.problem_spec is not None:
+            result = self.verify_spec(problem.problem_spec, candidate_answer, steps)
+            return replace(
+                result,
+                problem_sha256=problem_fingerprint(problem.problem),
+                problem_spec_sha256=spec_fingerprint(problem.problem_spec),
+            )
+
         checks: list[str] = []
         try:
             matrix, rhs = self._parse_problem(problem.problem)
+            return self._verify_system(
+                matrix,
+                rhs,
+                candidate_answer,
+                steps,
+                problem_sha256=problem_fingerprint(problem.problem),
+                problem_spec_sha256=None,
+                checks=checks,
+            )
+        except (CandidateParseError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            return VerificationResult(
+                passed=False,
+                verifier_id=self.verifier_id,
+                candidate_answer_sha256=candidate_answer_sha256(candidate_answer),
+                problem_sha256=problem_fingerprint(problem.problem),
+                steps_sha256=steps_fingerprint(steps),
+                checks=tuple(checks),
+                errors=(str(exc),),
+            )
+        except Exception as exc:
+            return VerificationResult(
+                passed=False,
+                verifier_id=self.verifier_id,
+                candidate_answer_sha256=candidate_answer_sha256(candidate_answer),
+                problem_sha256=problem_fingerprint(problem.problem),
+                steps_sha256=steps_fingerprint(steps),
+                checks=tuple(checks),
+                errors=(f"verifier error: {type(exc).__name__}: {exc}",),
+            )
+
+    def verify_spec(
+        self,
+        spec: Mapping[str, Any],
+        candidate_answer: str,
+        steps: Sequence[str] | None = None,
+    ) -> VerificationResult:
+        checks: list[str] = []
+        try:
+            spec_hash = spec_fingerprint(spec)
+        except Exception:
+            spec_hash = None
+        try:
+            matrix, rhs = self._parse_spec(spec)
+            return self._verify_system(
+                matrix,
+                rhs,
+                candidate_answer,
+                steps,
+                problem_sha256=None,
+                problem_spec_sha256=spec_hash,
+                checks=checks,
+            )
+        except (CandidateParseError, ValueError, TypeError, json.JSONDecodeError) as exc:
+            return VerificationResult(
+                passed=False,
+                verifier_id=self.verifier_id,
+                candidate_answer_sha256=candidate_answer_sha256(candidate_answer),
+                problem_spec_sha256=spec_hash,
+                steps_sha256=steps_fingerprint(steps),
+                checks=tuple(checks),
+                errors=(str(exc),),
+            )
+        except Exception as exc:
+            return VerificationResult(
+                passed=False,
+                verifier_id=self.verifier_id,
+                candidate_answer_sha256=candidate_answer_sha256(candidate_answer),
+                problem_spec_sha256=spec_hash,
+                steps_sha256=steps_fingerprint(steps),
+                checks=tuple(checks),
+                errors=(f"verifier error: {type(exc).__name__}: {exc}",),
+            )
+
+    def _verify_system(
+        self,
+        matrix: sp.Matrix,
+        rhs: sp.Matrix,
+        candidate_answer: str,
+        steps: Sequence[str] | None,
+        *,
+        problem_sha256: str | None,
+        problem_spec_sha256: str | None,
+        checks: list[str],
+    ) -> VerificationResult:
+        try:
             checks.append("problem_well_posed")
             candidate = matrix_from_json(
                 candidate_answer,
@@ -83,7 +182,8 @@ class LinearSystemVerifier:
                 passed=True,
                 verifier_id=self.verifier_id,
                 candidate_answer_sha256=candidate_answer_sha256(candidate_answer),
-                problem_sha256=problem_fingerprint(problem.problem),
+                problem_sha256=problem_sha256,
+                problem_spec_sha256=problem_spec_sha256,
                 steps_sha256=steps_fingerprint(steps),
                 verification_level=level,
                 checks=tuple(checks),
@@ -93,7 +193,8 @@ class LinearSystemVerifier:
                 passed=False,
                 verifier_id=self.verifier_id,
                 candidate_answer_sha256=candidate_answer_sha256(candidate_answer),
-                problem_sha256=problem_fingerprint(problem.problem),
+                problem_sha256=problem_sha256,
+                problem_spec_sha256=problem_spec_sha256,
                 steps_sha256=steps_fingerprint(steps),
                 checks=tuple(checks),
                 errors=(str(exc),),
@@ -103,11 +204,49 @@ class LinearSystemVerifier:
                 passed=False,
                 verifier_id=self.verifier_id,
                 candidate_answer_sha256=candidate_answer_sha256(candidate_answer),
-                problem_sha256=problem_fingerprint(problem.problem),
+                problem_sha256=problem_sha256,
+                problem_spec_sha256=problem_spec_sha256,
                 steps_sha256=steps_fingerprint(steps),
                 checks=tuple(checks),
                 errors=(f"verifier error: {type(exc).__name__}: {exc}",),
             )
+
+    @staticmethod
+    def _parse_spec(spec: Mapping[str, Any]) -> tuple[sp.Matrix, sp.Matrix]:
+        if not isinstance(spec, Mapping):
+            raise CandidateParseError("problem_spec must be an object")
+        if spec.get("spec_version") != 1:
+            raise CandidateParseError("unsupported problem_spec version")
+        if spec.get("task_type") != "solve_linear_system":
+            raise CandidateParseError("unexpected task_type for linear-system verifier")
+        inputs = spec.get("inputs")
+        if not isinstance(inputs, Mapping):
+            raise CandidateParseError("problem_spec inputs must be an object")
+        matrix = _exact_integer_matrix(inputs.get("A"))
+        rhs = _exact_integer_matrix(inputs.get("b"))
+        if matrix.rows != matrix.cols:
+            raise CandidateParseError("coefficient matrix is not square")
+        if matrix.rows > 8:
+            raise CandidateParseError("coefficient matrix exceeds the verifier size limit")
+        if rhs.rows != matrix.rows or rhs.cols != 1:
+            raise CandidateParseError("right-hand side has incompatible dimensions")
+        if any(not value.is_integer for value in matrix):
+            raise CandidateParseError("coefficient matrix must contain exact integers")
+        if any(not value.is_integer for value in rhs):
+            raise CandidateParseError("right-hand side must contain exact integers")
+
+        answer_schema = spec.get("answer_schema")
+        if not isinstance(answer_schema, Mapping):
+            raise CandidateParseError("problem_spec answer_schema must be an object")
+        if answer_schema.get("kind") != "matrix":
+            raise CandidateParseError("linear-system answer_schema must be a matrix")
+        if answer_schema.get("rows") != matrix.rows:
+            raise CandidateParseError("answer_schema row count does not match A")
+        if answer_schema.get("columns") != 1:
+            raise CandidateParseError("answer_schema must describe a column vector")
+        if answer_schema.get("elements") != "rational":
+            raise CandidateParseError("linear-system answers must be rational")
+        return matrix, rhs
 
     @staticmethod
     def _parse_problem(problem_text: str) -> tuple[sp.Matrix, sp.Matrix]:

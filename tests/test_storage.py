@@ -53,6 +53,128 @@ def test_parquet_writer_round_trip(tmp_path: Path) -> None:
     assert rows[0]["seed"] == generated.seed
 
 
+def test_spec_first_row_round_trip_and_rlvr(tmp_path: Path) -> None:
+    from mathfactory_rlvr import verify_answer, verify_answer_details
+
+    generated = _generated("msc15_linear_system_v1")
+    assert generated.problem.problem_spec is not None
+    assert generated.problem.spec_hash is not None
+    verifier = create_verifier(generated.verifier_id)
+    verification = verifier.verify(
+        generated.problem,
+        generated.problem.final_answer,
+        generated.problem.solution_steps,
+    )
+    assert verification.problem_spec_sha256 == generated.problem.spec_hash
+
+    writer = VerifiedParquetWriter(tmp_path)
+    writer.write(generated, verification, split="train")
+    files = writer.close()
+    row = read_parquet_rows(files[0])[0]
+
+    assert isinstance(row["problem_spec"], str)
+    assert row["spec_hash"] == generated.problem.spec_hash
+    assert verify_answer(row, row["final_answer"], steps=row["solution_steps"])
+    details = verify_answer_details(
+        row,
+        row["final_answer"],
+        steps=row["solution_steps"],
+    )
+    assert details["verification_level"] == "L3_STEPS_SYMBOLIC"
+    assert details["problem_spec_sha256"] == row["spec_hash"]
+
+
+def test_sqlite_committed_shard_recovery(tmp_path: Path) -> None:
+    from mathfactory.dedup_sqlite import (
+        SQLiteDedupGate,
+        cleanup_orphan_temporary_shards,
+        recover_committed_shards,
+    )
+    from mathfactory.storage import sha256_file
+
+    database = tmp_path / "dedup.sqlite"
+    generated = _generated()
+    verifier = create_verifier(generated.verifier_id)
+    verification = verifier.verify(
+        generated.problem,
+        generated.problem.final_answer,
+        generated.problem.solution_steps,
+    )
+    writer = VerifiedParquetWriter(tmp_path / "output", auto_flush=False)
+    writer.write(generated, verification, split="train")
+    pending = writer.prepare_flush()
+    assert pending is not None
+
+    gate = SQLiteDedupGate(database)
+    gate.begin_batch()
+    gate.commit_batch(
+        batch_id="recovery:0",
+        batch_index=0,
+        shard_path=pending.final_path.as_posix(),
+        shard_sha256=pending.sha256,
+        row_count=pending.row_count,
+        committed_at="2026-01-01T00:00:00Z",
+    )
+    gate.close()
+
+    assert pending.temporary_path.exists()
+    assert not pending.final_path.exists()
+    recovered_gate = SQLiteDedupGate(database)
+    recover_committed_shards(recovered_gate)
+    recovered_gate.close()
+    assert pending.final_path.exists()
+    assert not pending.temporary_path.exists()
+    assert sha256_file(pending.final_path) == pending.sha256
+
+    orphan = tmp_path / "output" / "orphan.parquet.tmp"
+    orphan.write_bytes(b"orphan")
+    assert cleanup_orphan_temporary_shards(tmp_path) == 1
+    assert not orphan.exists()
+
+
+def test_sqlite_pipeline_matches_memory(tmp_path: Path) -> None:
+    common = {
+        "master_seed": 3,
+        "count_per_generator": 5,
+        "generator_ids": (
+            "msc15_linear_system_v1",
+            "msc15_linear_system_word_v1",
+        ),
+        "workers": 1,
+        "task_batch_size": 4,
+    }
+    memory_run = run_generation(
+        GenerationConfig(
+            **common,
+            output_dir=tmp_path / "memory-output",
+            manifest_dir=tmp_path / "memory-audits",
+        ),
+        run_id="run",
+    )
+    sqlite_run = run_generation(
+        GenerationConfig(
+            **common,
+            dedup_backend="sqlite",
+            dedup_path=tmp_path / "dedup.sqlite",
+            output_dir=tmp_path / "sqlite-output",
+            manifest_dir=tmp_path / "sqlite-audits",
+        ),
+        run_id="run",
+    )
+
+    memory_rows = [row for path in memory_run.output_files for row in read_parquet_rows(path)]
+    sqlite_rows = [row for path in sqlite_run.output_files for row in read_parquet_rows(path)]
+    assert memory_run.stats.written == sqlite_run.stats.written == 10
+    assert [row["id"] for row in memory_rows] == [row["id"] for row in sqlite_rows]
+    assert [row["spec_hash"] for row in memory_rows] == [row["spec_hash"] for row in sqlite_rows]
+    assert {row["framing_type"] for row in sqlite_rows} == {
+        "symbolic",
+        "word_problem",
+    }
+    assert sqlite_run.manifest["dedup"]["backend"] == "sqlite"
+    assert sqlite_run.manifest["dedup"]["database_sha256"]
+
+
 def test_unverified_row_cannot_be_written(tmp_path: Path) -> None:
     generated = _generated()
     writer = VerifiedParquetWriter(tmp_path)

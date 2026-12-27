@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,7 @@ from .models import (
     VerificationResult,
 )
 from .seeding import deterministic_problem_id
+from .spec import canonical_spec_json, spec_fingerprint
 from .verification import (
     candidate_answer_sha256,
     problem_fingerprint,
@@ -36,6 +38,8 @@ DATASET_SCHEMA = pa.schema(
         pa.field("difficulty", pa.int8(), nullable=False),
         pa.field("framing_type", pa.string(), nullable=False),
         pa.field("problem", pa.string(), nullable=False),
+        pa.field("problem_spec", pa.string(), nullable=True),
+        pa.field("spec_hash", pa.string(), nullable=True),
         pa.field("solution_steps", pa.list_(pa.string()), nullable=False),
         pa.field("final_answer", pa.string(), nullable=False),
         pa.field("answer_format", pa.string(), nullable=False),
@@ -74,6 +78,14 @@ def build_dataset_record(
             raise ValueError("verification does not certify the stored solution steps")
     elif verification.steps_sha256 not in {None, steps_fingerprint(())}:
         raise ValueError("verification steps do not match the stored empty steps")
+    expected_spec_hash = generated.problem.spec_hash
+    if verification.problem_spec_sha256 != expected_spec_hash:
+        raise ValueError("verification does not certify the stored problem_spec")
+    if (
+        generated.problem.problem_spec is not None
+        and spec_fingerprint(generated.problem.problem_spec) != generated.problem.spec_hash
+    ):
+        raise ValueError("problem_spec does not match its spec_hash")
     if verification.verification_level not in {
         VerificationLevel.L2_ANSWER_SYMBOLIC,
         VerificationLevel.L3_STEPS_SYMBOLIC,
@@ -94,6 +106,9 @@ def build_dataset_record(
         raise ValueError("split must be train or test")
 
     problem = generated.problem
+    problem_spec_json = (
+        canonical_spec_json(problem.problem_spec) if problem.problem_spec is not None else None
+    )
     return DatasetRecord(
         id=deterministic_problem_id(
             generator_id=generated.generator_id,
@@ -110,6 +125,8 @@ def build_dataset_record(
         difficulty=problem.difficulty,
         framing_type=problem.framing_type,
         problem=problem.problem,
+        problem_spec=problem_spec_json,
+        spec_hash=problem.spec_hash,
         solution_steps=problem.solution_steps,
         final_answer=problem.final_answer,
         answer_format=problem.answer_format,
@@ -122,6 +139,14 @@ def build_dataset_record(
     )
 
 
+@dataclass(frozen=True, slots=True)
+class PendingShard:
+    temporary_path: Path
+    final_path: Path
+    row_count: int
+    sha256: str
+
+
 class VerifiedParquetWriter:
     """Buffer verified records and roll them into ZSTD-compressed shards."""
 
@@ -131,6 +156,7 @@ class VerifiedParquetWriter:
         *,
         rows_per_shard: int = 100_000,
         compression_level: int = 9,
+        auto_flush: bool = True,
     ) -> None:
         if rows_per_shard < 1:
             raise ValueError("rows_per_shard must be positive")
@@ -138,8 +164,10 @@ class VerifiedParquetWriter:
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.rows_per_shard = rows_per_shard
         self.compression_level = compression_level
+        self.auto_flush = auto_flush
         self._buffer: list[dict[str, Any]] = []
         self._shard_index = 0
+        self._pending: PendingShard | None = None
         self.files: list[Path] = []
 
     def write(
@@ -151,11 +179,15 @@ class VerifiedParquetWriter:
     ) -> DatasetRecord:
         record = build_dataset_record(generated, verification, split=split)
         self._buffer.append(record.to_dict())
-        if len(self._buffer) >= self.rows_per_shard:
+        if self.auto_flush and len(self._buffer) >= self.rows_per_shard:
             self.flush()
         return record
 
-    def flush(self) -> Path | None:
+    def prepare_flush(self) -> PendingShard | None:
+        """Write the current buffer to a temporary shard without publishing it."""
+
+        if self._pending is not None:
+            raise RuntimeError("a shard is already awaiting commit")
         if not self._buffer:
             return None
         path = self.output_dir / f"part-{self._shard_index:05d}.parquet"
@@ -170,13 +202,45 @@ class VerifiedParquetWriter:
             compression_level=self.compression_level,
             use_dictionary=True,
         )
-        temporary.replace(path)
-        self.files.append(path)
+        pending = PendingShard(
+            temporary_path=temporary,
+            final_path=path,
+            row_count=len(self._buffer),
+            sha256=sha256_file(temporary),
+        )
+        self._pending = pending
+        return pending
+
+    def commit_pending(self, pending: PendingShard) -> Path:
+        """Atomically publish a prepared shard and clear the buffer."""
+
+        if self._pending is not pending:
+            raise ValueError("pending shard does not belong to this writer")
+        pending.temporary_path.replace(pending.final_path)
+        self.files.append(pending.final_path)
         self._buffer.clear()
         self._shard_index += 1
-        return path
+        self._pending = None
+        return pending.final_path
+
+    def discard_pending(self, pending: PendingShard) -> None:
+        """Discard an unpublished shard after a failed transaction."""
+
+        if self._pending is not pending:
+            raise ValueError("pending shard does not belong to this writer")
+        if pending.temporary_path.exists():
+            pending.temporary_path.unlink()
+        self._pending = None
+
+    def flush(self) -> Path | None:
+        pending = self.prepare_flush()
+        if pending is None:
+            return None
+        return self.commit_pending(pending)
 
     def close(self) -> list[Path]:
+        if self._pending is not None:
+            self.commit_pending(self._pending)
         self.flush()
         return list(self.files)
 

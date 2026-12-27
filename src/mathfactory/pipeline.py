@@ -20,11 +20,20 @@ from .dedup import (
     SplitAssigner,
     make_structure_hash,
 )
+from .dedup_sqlite import (
+    SQLiteDedupGate,
+    cleanup_orphan_temporary_shards,
+    recover_committed_shards,
+)
 from .metrics import RunStats, SaturationTracker
 from .models import GeneratedProblem, RawProblem, VerificationLevel, VerificationResult
 from .registry import create_generator, create_verifier, generator_ids, load_builtin_plugins
 from .seeding import derive_seed, rng_for
-from .storage import VerifiedParquetWriter, validate_parquet_split_isolation
+from .storage import (
+    VerifiedParquetWriter,
+    sha256_file,
+    validate_parquet_split_isolation,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +45,8 @@ class GenerationConfig:
     workers: int = 1
     output_dir: Path = Path("outputs/tier1")
     manifest_dir: Path = Path("audits/generation")
+    dedup_backend: str = "memory"
+    dedup_path: Path | None = None
     framing_cap: int = 5
     rows_per_shard: int = 100_000
     task_batch_size: int = 1000
@@ -52,6 +63,8 @@ class GenerationConfig:
             raise ValueError("workers must be positive")
         if self.difficulty is not None and not 1 <= self.difficulty <= 10:
             raise ValueError("difficulty must be between 1 and 10")
+        if self.dedup_backend not in {"memory", "sqlite"}:
+            raise ValueError("dedup_backend must be 'memory' or 'sqlite'")
         if self.framing_cap < 1:
             raise ValueError("framing_cap must be positive")
         if self.rows_per_shard < 1:
@@ -71,6 +84,7 @@ class GenerationConfig:
         value = asdict(self)
         value["output_dir"] = self.output_dir.as_posix()
         value["manifest_dir"] = self.manifest_dir.as_posix()
+        value["dedup_path"] = self.dedup_path.as_posix() if self.dedup_path is not None else None
         return value
 
 
@@ -183,23 +197,28 @@ def _iter_runnable_batches(
             yield runnable
 
 
-def _run_batches(
-    batches: Iterable[list[_Task]],
-    workers: int,
-) -> Iterable[_TaskResult]:
-    """Execute batches in order; worker count cannot affect result order."""
+class _BatchRunner:
+    """Execute fixed batches in order with an optional reusable process pool."""
 
-    if workers == 1:
-        for batch in batches:
+    def __init__(self, workers: int) -> None:
+        self._executor = (
+            ProcessPoolExecutor(
+                max_workers=workers,
+                initializer=_worker_initialize,
+            )
+            if workers > 1
+            else None
+        )
+
+    def run(self, batch: list[_Task]) -> Iterable[_TaskResult]:
+        if self._executor is None:
             yield from map(_generate_task, batch)
-        return
+        else:
+            yield from self._executor.map(_generate_task, batch, chunksize=1)
 
-    with ProcessPoolExecutor(
-        max_workers=workers,
-        initializer=_worker_initialize,
-    ) as executor:
-        for batch in batches:
-            yield from executor.map(_generate_task, batch, chunksize=1)
+    def close(self) -> None:
+        if self._executor is not None:
+            self._executor.shutdown(wait=True)
 
 
 def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> GenerationRun:
@@ -228,38 +247,94 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
     actual_run_id = run_id or new_run_id(config.master_seed)
     run_output_dir = config.output_dir / actual_run_id
     manifest_path = config.manifest_dir / f"{actual_run_id}.json"
+    split_assigner = SplitAssigner(
+        test_fraction=DATASET_TEST_FRACTION,
+        seed=DATASET_SPLIT_SEED,
+    )
+    dedup_path: Path | None = None
+    if config.dedup_backend == "sqlite":
+        dedup_path = config.dedup_path or (config.output_dir / "dedup.sqlite")
+        gate = SQLiteDedupGate(
+            dedup_path,
+            framing_cap=config.framing_cap,
+            split_assigner=split_assigner,
+        )
+        recover_committed_shards(gate)
+        cleanup_orphan_temporary_shards(config.output_dir)
+    else:
+        gate = DedupGate(
+            framing_cap=config.framing_cap,
+            split_assigner=split_assigner,
+        )
+
     if run_output_dir.exists() or manifest_path.exists():
         raise FileExistsError(f"run_id already exists: {actual_run_id}; choose a new run ID")
     started_at = utc_timestamp()
     state = _RunState()
-    gate = DedupGate(
-        framing_cap=config.framing_cap,
-        split_assigner=SplitAssigner(
-            test_fraction=DATASET_TEST_FRACTION,
-            seed=DATASET_SPLIT_SEED,
-        ),
-    )
     writer = VerifiedParquetWriter(
         run_output_dir,
         rows_per_shard=config.rows_per_shard,
+        auto_flush=False,
     )
     tasks = _tasks_for(config)
     effective_workers = min(config.workers, len(tasks)) if tasks else 1
     batches = _iter_runnable_batches(
         tasks,
         state,
-        batch_size=config.task_batch_size,
+        batch_size=min(config.task_batch_size, config.rows_per_shard),
     )
-    for result in _run_batches(batches, effective_workers):
-        _consume_result(
-            result,
-            state=state,
-            gate=gate,
-            writer=writer,
-            config=config,
-        )
+    runner = _BatchRunner(effective_workers)
+    completed = False
+    try:
+        for batch_index, batch in enumerate(batches):
+            batch_id = f"{actual_run_id}:{batch_index}"
+            gate.begin_batch()
+            pending = None
+            committed = False
+            try:
+                for result in runner.run(batch):
+                    _consume_result(
+                        result,
+                        state=state,
+                        gate=gate,
+                        writer=writer,
+                        config=config,
+                    )
+                if isinstance(gate, SQLiteDedupGate):
+                    pending = writer.prepare_flush()
+                    gate.commit_batch(
+                        batch_id=batch_id,
+                        batch_index=batch_index,
+                        shard_path=(pending.final_path.as_posix() if pending is not None else None),
+                        shard_sha256=pending.sha256 if pending is not None else None,
+                        row_count=pending.row_count if pending is not None else 0,
+                        committed_at=utc_timestamp(),
+                    )
+                    committed = True
+                    if pending is not None:
+                        writer.commit_pending(pending)
+                        gate.mark_shard_published(batch_id)
+                else:
+                    gate.commit_batch()
+                    writer.flush()
+            except Exception:
+                if pending is not None and not committed:
+                    writer.discard_pending(pending)
+                if not committed:
+                    gate.rollback_batch()
+                raise
+        completed = True
+    finally:
+        runner.close()
+        if not completed:
+            gate.close()
 
-    output_files = writer.close()
+    try:
+        output_files = writer.close()
+        structure_count = gate.structure_count()
+    finally:
+        gate.close()
+    dedup_database_sha256 = sha256_file(dedup_path) if dedup_path is not None else None
     split_isolation = validate_parquet_split_isolation(output_files)
     finished_at = utc_timestamp()
     manifest = create_manifest(
@@ -270,7 +345,8 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
         started_at=started_at,
         finished_at=finished_at,
         dedup_state={
-            "structure_count": len(gate.structures),
+            "backend": config.dedup_backend,
+            "structure_count": structure_count,
             "framing_cap": gate.framing_cap,
             "split_policy": {
                 "version": DATASET_SPLIT_POLICY_VERSION,
@@ -278,6 +354,8 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
                 "test_fraction": DATASET_TEST_FRACTION,
             },
             "exported_split_isolation": split_isolation,
+            "database_path": dedup_path.as_posix() if dedup_path is not None else None,
+            "database_sha256": dedup_database_sha256,
         },
         saturation={
             generator_id: {

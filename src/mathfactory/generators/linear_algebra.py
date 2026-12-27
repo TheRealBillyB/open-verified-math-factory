@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import random
+from typing import Any
 
 from sympy import Matrix
 
@@ -18,8 +19,13 @@ class LinearSystemGenerator:
     msc_primary = "15A06"
     branch_name = "linear_algebra"
     difficulty_range = (1, 10)
+    framing_type = "symbolic"
 
-    def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
+    def _build_spec(
+        self,
+        rng: random.Random,
+        difficulty: int,
+    ) -> tuple[dict[str, Any], str, tuple[str, ...], str]:
         size = 2 + int(difficulty >= 5) + int(difficulty >= 9)
         bound = 2 + difficulty
         solution = Matrix([rng.randint(-bound, bound) for _ in range(size)])
@@ -39,31 +45,75 @@ class LinearSystemGenerator:
 
         rhs = matrix * solution
         answer = matrix_to_json(solution)
-        problem = (
-            "Solve A x = b over the rationals, where "
-            f"A = {matrix_to_json(matrix)} and b = {matrix_to_json(rhs)}. "
-            "Return x as a JSON column matrix."
-        )
         steps = (
             f"det(A) = {matrix.det()}; since it is nonzero, A x = b has a unique solution.",
             f"A^(-1) b = {answer}",
         )
+        spec = {
+            "spec_version": 1,
+            "task_type": "solve_linear_system",
+            "domain": {
+                "coefficients": "integer",
+                "unknowns": "rational",
+            },
+            "inputs": {
+                "A": matrix_to_python(matrix),
+                "b": matrix_to_python(rhs),
+            },
+            "answer_schema": {
+                "kind": "matrix",
+                "rows": size,
+                "columns": 1,
+                "elements": "rational",
+            },
+        }
         structure_key = f"linear_system:size={size}:matrix={canonical_sympy_structure(matrix)}"
+        return spec, answer, steps, structure_key
+
+    def _render(self, spec: dict[str, Any]) -> str:
+        return (
+            "Solve A x = b over the rationals, where "
+            f"A = {json.dumps(spec['inputs']['A'], separators=(',', ':'))} and "
+            f"b = {json.dumps(spec['inputs']['b'], separators=(',', ':'))}. "
+            "Return x as a JSON column matrix."
+        )
+
+    def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
+        spec, answer, steps, structure_key = self._build_spec(rng, difficulty)
         return RawProblem(
-            problem=problem,
+            problem=self._render(spec),
             final_answer=answer,
             answer_format="matrix",
             msc_codes=self.msc_codes,
             msc_primary=self.msc_primary,
             branch_name=self.branch_name,
             difficulty=difficulty,
+            framing_type=self.framing_type,
             solution_steps=steps,
             structure_key=structure_key,
+            problem_spec=spec,
         )
 
 
+@register_generator
+class LinearSystemWordProblemGenerator(LinearSystemGenerator):
+    generator_id = "msc15_linear_system_word_v1"
+    framing_type = "word_problem"
+
+    def _render(self, spec: dict[str, Any]) -> str:
+        size = int(spec["answer_schema"]["rows"])
+        matrix_a = json.dumps(spec["inputs"]["A"], separators=(",", ":"))
+        vector_b = json.dumps(spec["inputs"]["b"], separators=(",", ":"))
+        return (
+            f"A mixing process has {size} unknown quantities x. Its balance "
+            f"equations are A x = b with A = {matrix_a} and b = {vector_b}. "
+            "Determine the exact rational vector x."
+        )
+
+
+def matrix_to_python(matrix: Matrix) -> list[list[int]]:
+    return [[int(value) for value in row] for row in matrix.tolist()]
+
+
 def matrix_to_json(matrix: Matrix) -> str:
-    return json.dumps(
-        [[int(value) for value in row] for row in matrix.tolist()],
-        separators=(",", ":"),
-    )
+    return json.dumps(matrix_to_python(matrix), separators=(",", ":"))

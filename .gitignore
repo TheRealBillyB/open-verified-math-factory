@@ -5,6 +5,7 @@
 /artifacts/
 /exports/
 /generated/
+/benchmarks/work/
 *.parquet
 *.pq
 *.arrow

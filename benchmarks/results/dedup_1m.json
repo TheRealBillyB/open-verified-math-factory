@@ -1,0 +1,22 @@
+{
+  "accepted": 749498,
+  "batch_size": 1000,
+  "candidates": 1000000,
+  "decision_stream_sha256": "2e6596863d8806da17b3092a4666a5dc973d2d586f23a1843e7da34ae58a72e3",
+  "equivalent": true,
+  "family_count": 150000,
+  "memory_rejections": {
+    "exact_duplicate": 752,
+    "framing_cap_reached": 248846,
+    "framing_type_already_used": 904
+  },
+  "memory_seconds": 25.035714,
+  "sqlite_database_bytes": 117161984,
+  "sqlite_rejections": {
+    "exact_duplicate": 752,
+    "framing_cap_reached": 248846,
+    "framing_type_already_used": 904
+  },
+  "sqlite_seconds": 119.071678,
+  "structure_count": 150000
+}

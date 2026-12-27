@@ -19,6 +19,13 @@ persistent deduplication is required before Wave 1 scale.
 - [x] ZSTD Parquet exporter matching the schema in `ARCHITECTURE.md`, plus standalone `verify_answer()` RLVR package.
 - [x] Pilot with 2–3 contrasting generators (e.g., Linear Algebra, Combinatorics, Calculus) to validate the end-to-end pipeline.
 
+### Pre-Wave 1 Hardening (Completed)
+- [x] Non-commutative-safe structural canonicalization.
+- [x] Spec-first verification contract proven on linear systems with symbolic and word-problem framings.
+- [x] Canonical JSON `problem_spec` + `spec_hash` Parquet columns and receipt binding.
+- [x] SQLite persistent dedup backend with two-phase shard recovery.
+- [x] 1M-candidate backend equivalence/performance benchmark.
+
 ---
 
 ## Wave 1: Foundational Breadth (Target v1 Release: ~500k–1M Rows)

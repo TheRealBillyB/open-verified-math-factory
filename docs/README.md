@@ -1,6 +1,6 @@
 # Open Verified Math Dataset (`MathDataset`)
 
-**Status:** Phase 0 foundation implemented; Wave 1 breadth generation pending
+**Status:** Phase 0 and pre-Wave-1 hardening complete; Wave 1 breadth generation pending
 **Last Updated:** 2026-12-27
 **Target Platform:** Hugging Face Datasets (Parquet + bundled deterministic verifier suite)
 
