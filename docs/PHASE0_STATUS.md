@@ -49,7 +49,7 @@ release.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 44 tests pass.
+- pytest: 51 tests pass.
 - `mathfactory selftest --samples 1000`: all three pilot generators pass all
   generated-answer, incorrect-candidate, and invalid-step checks.
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
@@ -79,6 +79,13 @@ release.
    generator needs structural-key review to avoid both false merges and missed
    duplicates.
 8. **No license has been selected and no dataset has been published.**
+
+## Pre-Wave-1 Design
+
+Before adding multi-framing generators, adopt the spec-first contract in
+[FRAMING_AND_VERIFICATION.md](FRAMING_AND_VERIFICATION.md). Before scaling
+volume, implement and benchmark the persistent sink described in
+[PERSISTENT_DEDUP.md](PERSISTENT_DEDUP.md).
 
 ## Next Engineering Step
 

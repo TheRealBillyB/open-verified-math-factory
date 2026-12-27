@@ -14,6 +14,8 @@ machine-verified synthetic mathematics dataset.
 - [Development guide](docs/DEVELOPMENT.md)
 - [Contributing guidelines](docs/CONTRIBUTING.md)
 - [Draft dataset card](docs/DATASET_CARD.md)
+- [Framing-independent verification design](docs/FRAMING_AND_VERIFICATION.md)
+- [Persistent dedup recommendation](docs/PERSISTENT_DEDUP.md)
 - [Licensing options and decision register](docs/LICENSING.md)
 
 ## Quick Start

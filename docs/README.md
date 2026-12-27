@@ -29,6 +29,8 @@ The pipeline is explicitly designed to run cheaply on a single consumer workstat
 - **[PHASE0_STATUS.md](PHASE0_STATUS.md)** — Implemented baseline, verification results, and limitations to resolve before scale.
 - **[DEVELOPMENT.md](DEVELOPMENT.md)** — Local setup, commands, quality gates, and generated-file policy.
 - **[DATASET_CARD.md](DATASET_CARD.md)** — Draft publication documentation; statistics and license remain pending.
+- **[FRAMING_AND_VERIFICATION.md](FRAMING_AND_VERIFICATION.md)** — Proposed spec-first contract for multiple framings and Tier 2 rewrites.
+- **[PERSISTENT_DEDUP.md](PERSISTENT_DEDUP.md)** — Recommended SQLite-backed dedup design and benchmark gate before Wave 1.
 - **[LICENSING.md](LICENSING.md)** — Open code/data/documentation license decision register.
 
 ## 5. Quick Handoff Note for AI Coding Partners

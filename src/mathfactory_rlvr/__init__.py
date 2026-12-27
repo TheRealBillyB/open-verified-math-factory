@@ -6,7 +6,7 @@ row-and-candidate interface and does not import the CLI or dataset exporter.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from mathfactory.models import RawProblem
@@ -29,19 +29,27 @@ def _problem_from_row(row: Mapping[str, Any]) -> RawProblem:
     )
 
 
-def verify_answer_details(row: Mapping[str, Any], candidate: str) -> dict[str, Any]:
-    """Return a detailed verification result for one candidate answer."""
+def verify_answer_details(
+    row: Mapping[str, Any],
+    candidate: str,
+    steps: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Return a detailed answer-only or step-aware verification result."""
 
     verifier_id = str(row["verifier_id"])
     verifier = create_verifier(verifier_id)
-    result = verifier.verify(_problem_from_row(row), candidate, steps=None)
+    result = verifier.verify(_problem_from_row(row), candidate, steps=steps)
     return result.to_dict()
 
 
-def verify_answer(row: Mapping[str, Any], candidate: str) -> bool:
+def verify_answer(
+    row: Mapping[str, Any],
+    candidate: str,
+    steps: Sequence[str] | None = None,
+) -> bool:
     """Return True only if the candidate passes the row's declared verifier."""
 
-    return bool(verify_answer_details(row, candidate)["passed"])
+    return bool(verify_answer_details(row, candidate, steps=steps)["passed"])
 
 
 __all__ = ["verify_answer", "verify_answer_details"]

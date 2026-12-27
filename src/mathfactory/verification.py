@@ -129,6 +129,8 @@ def _parse_ast_node(node: ast.AST) -> _ParsedExpression:
         expression = (
             operand.expression
             if isinstance(node.op, ast.UAdd)
+            else -operand.expression
+            if operand.expression.is_Number
             else sp.Mul(-1, operand.expression, evaluate=False)
         )
         return _ParsedExpression(
@@ -166,6 +168,14 @@ def _parse_ast_node(node: ast.AST) -> _ParsedExpression:
             degree = left.degree + right.degree
             value_bits = left.value_bits + right.value_bits + 1
             _check_budget(term_bound, degree, value_bits)
+            if right.expression.is_number:
+                try:
+                    if sp.simplify(right.expression) == 0:
+                        raise CandidateParseError("division by zero")
+                except CandidateParseError:
+                    raise
+                except Exception:
+                    pass
             expression = sp.Mul(
                 left.expression,
                 sp.Pow(right.expression, -1, evaluate=False),
@@ -293,6 +303,16 @@ def expressions_equivalent(left: sp.Expr, right: sp.Expr) -> bool:
         return equals_zero is True
     except Exception:
         return False
+
+
+def matrices_equivalent(left: sp.MatrixBase, right: sp.MatrixBase) -> bool:
+    """Compare matrices element-by-element using exact symbolic equivalence."""
+
+    if left.shape != right.shape:
+        return False
+    return all(
+        expressions_equivalent(left[index], right[index]) for index in range(left.rows * left.cols)
+    )
 
 
 def matrix_from_json(candidate: str, *, rows: int, columns: int = 1) -> sp.Matrix:

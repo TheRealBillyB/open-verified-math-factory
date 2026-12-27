@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import pytest
+import sympy as sp
 
 from mathfactory.models import RawProblem, VerificationLevel, VerificationResult
 from mathfactory.registry import create_verifier
@@ -37,6 +38,18 @@ def test_nested_exponentiation_value_budget() -> None:
         parse_sympy_expression(f"{huge_literal}**64")
 
 
+def test_unary_minus_and_literal_division_by_zero() -> None:
+    assert parse_sympy_expression("Rational(-3, 2)") == sp.Rational(-3, 2)
+    assert parse_sympy_expression("-3").is_Integer
+    negative_power = parse_sympy_expression("x**(-2)")
+    assert sp.simplify(negative_power - sp.Symbol("x") ** -2) == 0
+
+    with pytest.raises(CandidateParseError, match="division by zero"):
+        parse_sympy_expression("1/0")
+    with pytest.raises(CandidateParseError, match="division by zero"):
+        parse_sympy_expression("1/(2-2)")
+
+
 def test_safe_candidate_parsers_reject_invalid_input() -> None:
     with pytest.raises(CandidateParseError):
         parse_exact_int("1.5")
@@ -44,6 +57,67 @@ def test_safe_candidate_parsers_reject_invalid_input() -> None:
         parse_sympy_expression('__import__("os").system("echo unsafe")')
     with pytest.raises(CandidateParseError):
         parse_sympy_expression("lambda: 1")
+
+
+def test_linear_verifier_accepts_symbolic_matrix_answers() -> None:
+    problem = RawProblem(
+        problem=(
+            "Solve A x = b over the rationals, where "
+            "A = [[1,0],[0,1]] and b = [[-3],[2]]. "
+            "Return x as a JSON column matrix."
+        ),
+        final_answer="[[-3],[2]]",
+        answer_format="matrix",
+        msc_codes=("15A06",),
+        msc_primary="15A06",
+        branch_name="linear_algebra",
+        difficulty=1,
+    )
+    verifier = create_verifier("msc15_linear_system_verifier_v1")
+    candidates = (
+        "[[-3],[2]]",
+        '[["-3"],["2"]]',
+        '[["-6/2"],["1+1"]]',
+        '[["Rational(-3, 1)"],["2"]]',
+    )
+    for candidate in candidates:
+        result = verifier.verify(problem, candidate)
+        assert result.passed, result.errors
+
+    steps = (
+        "det(A) = 1; since it is nonzero, A x = b has a unique solution.",
+        'A^(-1) b = [["-6/2"],["1+1"]]',
+    )
+    step_result = verifier.verify(problem, candidates[0], steps)
+    assert step_result.passed, step_result.errors
+    assert step_result.verification_level is VerificationLevel.L3_STEPS_SYMBOLIC
+
+
+def test_linear_verifier_accepts_non_integer_rational_steps() -> None:
+    problem = RawProblem(
+        problem=(
+            "Solve A x = b over the rationals, where "
+            "A = [[2,0],[0,2]] and b = [[1],[1]]. "
+            "Return x as a JSON column matrix."
+        ),
+        final_answer='[["1/2"],["1/2"]]',
+        answer_format="matrix",
+        msc_codes=("15A06",),
+        msc_primary="15A06",
+        branch_name="linear_algebra",
+        difficulty=2,
+        solution_steps=(
+            "det(A) = 4; since it is nonzero, A x = b has a unique solution.",
+            'A^(-1) b = [["1/2"],["1/2"]]',
+        ),
+    )
+    result = create_verifier("msc15_linear_system_verifier_v1").verify(
+        problem,
+        problem.final_answer,
+        problem.solution_steps,
+    )
+    assert result.passed, result.errors
+    assert result.verification_level is VerificationLevel.L3_STEPS_SYMBOLIC
 
 
 def test_singular_linear_system_is_not_well_posed() -> None:

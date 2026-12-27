@@ -164,6 +164,17 @@ def test_pipeline_writes_manifest_and_rlvr_round_trip(tmp_path: Path) -> None:
     details = verify_answer_details(row, row["final_answer"])
     assert details["verification_level"] == "L2_ANSWER_SYMBOLIC"
 
+    steps = row["solution_steps"]
+    step_details = verify_answer_details(row, row["final_answer"], steps=steps)
+    assert step_details["passed"]
+    assert step_details["verification_level"] == "L3_STEPS_SYMBOLIC"
+    assert verify_answer(row, row["final_answer"], steps=steps)
+    assert not verify_answer(
+        row,
+        row["final_answer"],
+        steps=(*steps, "invalid extra step"),
+    )
+
     manifest = json.loads(run.manifest_path.read_text(encoding="utf-8"))
     assert manifest["config"]["master_seed"] == 5
     assert manifest["stats"]["written"] == run.stats.written

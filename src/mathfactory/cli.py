@@ -58,6 +58,7 @@ def build_parser() -> argparse.ArgumentParser:
     selftest = subparsers.add_parser("selftest", help="fuzz generators and verifiers")
     selftest.add_argument("--samples", type=int, default=1000)
     selftest.add_argument("--seed", type=int, default=0)
+    selftest.add_argument("--difficulty", type=int, choices=range(1, 11))
     selftest.add_argument("--generator", action="append", dest="generators")
 
     generate = subparsers.add_parser("generate", help="generate and export verified rows")
@@ -114,6 +115,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 generator_id=generator_id,
                 samples=args.samples,
                 master_seed=args.seed,
+                difficulty=args.difficulty,
             )
             for generator_id in selected
         ]

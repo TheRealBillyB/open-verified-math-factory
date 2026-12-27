@@ -45,6 +45,47 @@ def test_verifier_rejects_mutant_answer_and_steps(generator_id: str) -> None:
 
 
 @pytest.mark.parametrize("generator_id", generator_ids())
+def test_selftest_and_generation_share_rng_sequence(generator_id: str) -> None:
+    from mathfactory.pipeline import (
+        GenerationConfig,
+        _difficulty_for,
+        _generate_task,
+        _tasks_for,
+    )
+
+    master_seed = 2026
+    index = 9
+    seed = derive_seed(master_seed, generator_id, index)
+    generator = create_generator(generator_id)
+    low, high = generator.difficulty_range
+    difficulty = _difficulty_for(seed, low, high)
+    expected = generator.generate(rng_for(seed), difficulty)
+
+    task = _tasks_for(
+        GenerationConfig(
+            master_seed=master_seed,
+            count_per_generator=index + 1,
+            generator_ids=(generator_id,),
+        )
+    )[index]
+    assert task.seed == seed
+    assert task.difficulty == difficulty
+    assert _generate_task(task).problem == expected
+
+
+def test_selftest_honors_explicit_difficulty() -> None:
+    from mathfactory.pipeline import run_selftest
+
+    report = run_selftest(
+        generator_id="msc15_linear_system_v1",
+        samples=25,
+        master_seed=42,
+        difficulty=3,
+    )
+    assert report.passed, report.failures
+
+
+@pytest.mark.parametrize("generator_id", generator_ids())
 def test_selftest_smoke(generator_id: str) -> None:
     from mathfactory.pipeline import run_selftest
 

@@ -142,6 +142,10 @@ def _generate_task(task: _Task) -> _TaskResult:
     )
 
 
+def _difficulty_for(seed: int, low: int, high: int) -> int:
+    return rng_for(seed).randint(low, high)
+
+
 def _tasks_for(config: GenerationConfig) -> list[_Task]:
     selected = config.generator_ids or generator_ids()
     tasks: list[_Task] = []
@@ -153,7 +157,7 @@ def _tasks_for(config: GenerationConfig) -> list[_Task]:
             difficulty = (
                 config.difficulty
                 if config.difficulty is not None
-                else rng_for(seed).randint(low, high)
+                else _difficulty_for(seed, low, high)
             )
             tasks.append(_Task(generator_id, index, seed, difficulty))
     return tasks
@@ -213,6 +217,7 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
                 generator_id=generator_id,
                 samples=config.selftest_samples,
                 master_seed=config.master_seed,
+                difficulty=config.difficulty,
             )
             selftest_reports.append(report.to_dict())
             if not report.passed:
@@ -333,7 +338,6 @@ def _consume_result(
 
     decision = gate.check_and_add(
         problem_text=result.problem.problem,
-        branch_name=result.problem.branch_name,
         structure_hash=structure_hash,
         framing_type=result.problem.framing_type,
     )
@@ -368,9 +372,12 @@ def run_selftest(
     generator_id: str,
     samples: int = 1000,
     master_seed: int = 0,
+    difficulty: int | None = None,
 ) -> FuzzReport:
     if samples < 1:
         raise ValueError("samples must be positive")
+    if difficulty is not None and not 1 <= difficulty <= 10:
+        raise ValueError("difficulty must be between 1 and 10")
     load_builtin_plugins()
     generator = create_generator(generator_id)
     verifier = create_verifier(generator.verifier_id)
@@ -380,10 +387,11 @@ def run_selftest(
 
     for index in range(samples):
         seed = derive_seed(master_seed, generator_id, index)
-        rng = rng_for(seed)
-        difficulty = rng.randint(low, high)
+        sample_difficulty = (
+            difficulty if difficulty is not None else _difficulty_for(seed, low, high)
+        )
         try:
-            problem = generator.generate(rng, difficulty)
+            problem = generator.generate(rng_for(seed), sample_difficulty)
             result = verifier.verify(
                 problem,
                 problem.final_answer,

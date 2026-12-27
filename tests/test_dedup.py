@@ -4,7 +4,6 @@ import sympy as sp
 
 from mathfactory.dedup import (
     DedupGate,
-    SimHashIndex,
     SplitAssigner,
     assert_split_isolation,
     canonical_sympy_structure,
@@ -20,13 +19,11 @@ def test_exact_duplicate_is_rejected() -> None:
     structure = make_structure_hash("g", "same")
     first = gate.check_and_add(
         problem_text="Compute 2 + 2.",
-        branch_name="arithmetic",
         structure_hash=structure,
         framing_type="symbolic",
     )
     second = gate.check_and_add(
         problem_text="  Compute   2 + 2. ",
-        branch_name="arithmetic",
         structure_hash=structure,
         framing_type="word_problem",
     )
@@ -40,19 +37,16 @@ def test_framing_cap_and_distinct_framing_rule() -> None:
     structure = make_structure_hash("g", "structure")
     first = gate.check_and_add(
         problem_text="alpha beta gamma delta epsilon zeta eta theta",
-        branch_name="b",
         structure_hash=structure,
         framing_type="symbolic",
     )
     second = gate.check_and_add(
         problem_text="one two three four five six seven eight nine ten",
-        branch_name="b",
         structure_hash=structure,
         framing_type="symbolic",
     )
     third = gate.check_and_add(
         problem_text="completely different words for another mathematical framing",
-        branch_name="b",
         structure_hash=structure,
         framing_type="inverse",
     )
@@ -64,29 +58,16 @@ def test_framing_cap_and_distinct_framing_rule() -> None:
     strict = DedupGate()
     strict.check_and_add(
         problem_text="first framing with unique wording",
-        branch_name="b",
         structure_hash=structure,
         framing_type="symbolic",
     )
     repeated = strict.check_and_add(
         problem_text="second framing with other wording entirely",
-        branch_name="b",
         structure_hash=structure,
         framing_type="symbolic",
     )
     assert not repeated.accepted
     assert repeated.reason == "framing_type_already_used"
-
-
-def test_simhash_near_duplicate_index() -> None:
-    base = " ".join(f"token{index}" for index in range(100))
-    changed = base + " extra"
-    left = simhash64(base)
-    right = simhash64(changed)
-    assert hamming_distance(left, right) <= 3
-    index = SimHashIndex(max_distance=3)
-    index.add(left)
-    assert index.contains_near(right)
 
 
 def test_split_assignment_is_stable_and_isolated() -> None:
@@ -97,7 +78,6 @@ def test_split_assignment_is_stable_and_isolated() -> None:
     gate = DedupGate(split_assigner=assigner)
     decision = gate.check_and_add(
         problem_text="unique problem text",
-        branch_name="b",
         structure_hash=structure,
         framing_type="symbolic",
     )
@@ -137,13 +117,11 @@ def test_near_duplicate_gate_allows_distinct_structures() -> None:
     gate = DedupGate()
     first = gate.check_and_add(
         problem_text=first_text,
-        branch_name="combinatorics",
         structure_hash=make_structure_hash("g", "combinations:n=6:k=4"),
         framing_type="symbolic",
     )
     second = gate.check_and_add(
         problem_text=second_text,
-        branch_name="combinatorics",
         structure_hash=make_structure_hash("g", "combinations:n=11:k=4"),
         framing_type="symbolic",
     )
@@ -157,19 +135,30 @@ def test_near_duplicate_gate_rejects_reworded_same_structure() -> None:
     base = " ".join(f"token{index}" for index in range(100))
     first = gate.check_and_add(
         problem_text=base,
-        branch_name="b",
         structure_hash=structure,
         framing_type="symbolic",
     )
     second = gate.check_and_add(
         problem_text=base + " extra",
-        branch_name="b",
         structure_hash=structure,
         framing_type="symbolic",
     )
     assert first.accepted
     assert not second.accepted
     assert second.reason == "near_duplicate"
+
+
+def test_canonical_constant_placeholders_follow_structure_not_numeric_order() -> None:
+    x = sp.symbols("x")
+    assert canonical_sympy_structure(3 * x**2 + 5 * x) == canonical_sympy_structure(
+        5 * x**2 + 3 * x
+    )
+    assert canonical_sympy_structure(3 * x**3 + 7 * x + 11) == canonical_sympy_structure(
+        11 * x**3 + 3 * x + 7
+    )
+    assert canonical_sympy_structure(3 * x**2 + 5 * x) != canonical_sympy_structure(
+        3 * x**2 + 5 * x + 7
+    )
 
 
 def test_canonical_sympy_structure_alpha_renames_and_abstracts_constants() -> None:

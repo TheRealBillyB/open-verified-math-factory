@@ -6,7 +6,6 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections import defaultdict
 from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -36,25 +35,53 @@ def make_structure_hash(generator_id: str, structure_key: str) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
-def _collect_abstractable_constants(node: sp.Basic) -> set[sp.Number]:
+def _shape_key(node: sp.Basic) -> tuple[object, ...]:
+    """Return a coefficient-independent structural ordering key."""
+
     if isinstance(node, sp.MatrixBase):
-        constants: set[sp.Number] = set()
-        for value in node:
-            constants.update(_collect_abstractable_constants(value))
-        return constants
+        return ("matrix", tuple(_shape_key(value) for value in node))
     if isinstance(node, sp.Pow):
-        constants = _collect_abstractable_constants(node.base)
-        if not node.exp.is_Number:
-            constants.update(_collect_abstractable_constants(node.exp))
-        return constants
+        exponent_key = (
+            ("number", sp.srepr(node.exp)) if node.exp.is_Number else _shape_key(node.exp)
+        )
+        return ("pow", _shape_key(node.base), exponent_key)
     if isinstance(node, sp.Number):
-        return set() if node in _SPECIAL_CONSTANTS else {node}
+        value = sp.srepr(node) if node in _SPECIAL_CONSTANTS else "*"
+        return ("number", value)
     if node.is_Atom:
-        return set()
-    constants = set()
-    for argument in node.args:
-        constants.update(_collect_abstractable_constants(argument))
-    return constants
+        return ("atom", sp.srepr(node))
+    return (
+        node.func.__name__,
+        tuple(sorted((_shape_key(argument) for argument in node.args), key=repr)),
+    )
+
+
+def _ordered_arguments(node: sp.Basic) -> list[sp.Basic]:
+    return sorted(node.args, key=_shape_key)
+
+
+def _assign_constant_placeholders(
+    node: sp.Basic,
+    mapping: dict[sp.Number, sp.Symbol],
+) -> dict[sp.Number, sp.Symbol]:
+    if isinstance(node, sp.MatrixBase):
+        for value in node:
+            _assign_constant_placeholders(value, mapping)
+        return mapping
+    if isinstance(node, sp.Pow):
+        _assign_constant_placeholders(node.base, mapping)
+        if not node.exp.is_Number:
+            _assign_constant_placeholders(node.exp, mapping)
+        return mapping
+    if isinstance(node, sp.Number):
+        if node not in _SPECIAL_CONSTANTS and node not in mapping:
+            mapping[node] = sp.Symbol(f"c{len(mapping)}")
+        return mapping
+    if node.is_Atom:
+        return mapping
+    for argument in _ordered_arguments(node):
+        _assign_constant_placeholders(argument, mapping)
+    return mapping
 
 
 def _replace_abstractable_constants(
@@ -76,10 +103,10 @@ def _replace_abstractable_constants(
     if node.is_Atom:
         return node
     arguments = [_replace_abstractable_constants(argument, constant_map) for argument in node.args]
-    if isinstance(node, sp.Add):
-        return sp.Add(*arguments, evaluate=False)
-    if isinstance(node, sp.Mul):
-        return sp.Mul(*arguments, evaluate=False)
+    if isinstance(node, (sp.Add, sp.Mul)):
+        arguments = sorted(arguments, key=_shape_key)
+        return node.func(*arguments, evaluate=False)
+    arguments = sorted(arguments, key=_shape_key)
     return node.func(*arguments)
 
 
@@ -94,11 +121,7 @@ def canonical_sympy_structure(expression: sp.Basic) -> str:
     }
     expression = expression.xreplace(symbol_map)
 
-    constants = sorted(
-        _collect_abstractable_constants(expression),
-        key=lambda value: sp.srepr(value),
-    )
-    constant_map = {value: sp.Symbol(f"c{index}") for index, value in enumerate(constants)}
+    constant_map = _assign_constant_placeholders(expression, {})
     expression = _replace_abstractable_constants(expression, constant_map)
 
     with suppress(Exception):
@@ -143,38 +166,6 @@ def simhash64(text: str, *, shingle_size: int = 3) -> int:
 
 def hamming_distance(left: int, right: int) -> int:
     return (left ^ right).bit_count()
-
-
-class SimHashIndex:
-    """A banded SimHash index for deterministic near-duplicate detection."""
-
-    def __init__(self, *, max_distance: int = 3, bands: int = 4) -> None:
-        if not 0 <= max_distance <= 64:
-            raise ValueError("max_distance must be between 0 and 64")
-        if bands <= 0 or 64 % bands:
-            raise ValueError("bands must be a positive divisor of 64")
-        self.max_distance = max_distance
-        self.bands = bands
-        self.band_bits = 64 // bands
-        self._buckets: dict[tuple[int, int], list[int]] = defaultdict(list)
-
-    def _keys(self, fingerprint: int) -> Iterable[tuple[int, int]]:
-        mask = (1 << self.band_bits) - 1
-        for band in range(self.bands):
-            yield band, (fingerprint >> (band * self.band_bits)) & mask
-
-    def add(self, fingerprint: int) -> None:
-        for key in self._keys(fingerprint):
-            self._buckets[key].append(fingerprint)
-
-    def contains_near(self, fingerprint: int) -> bool:
-        candidates: set[int] = set()
-        for key in self._keys(fingerprint):
-            candidates.update(self._buckets.get(key, ()))
-        return any(
-            hamming_distance(fingerprint, candidate) <= self.max_distance
-            for candidate in candidates
-        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,7 +224,6 @@ class DedupGate:
         self,
         *,
         problem_text: str,
-        branch_name: str,
         structure_hash: str,
         framing_type: str,
     ) -> DedupDecision:

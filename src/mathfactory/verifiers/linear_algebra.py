@@ -11,6 +11,7 @@ from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
     candidate_answer_sha256,
+    matrices_equivalent,
     matrix_from_json,
     problem_fingerprint,
     steps_fingerprint,
@@ -68,7 +69,7 @@ class LinearSystemVerifier:
             )
             expected = self._solve(matrix, rhs)
             checks.append("unique_solution_established")
-            if candidate != expected:
+            if not matrices_equivalent(candidate, expected):
                 raise CandidateParseError("candidate does not satisfy A x = b")
             checks.append("answer_verified")
 
@@ -154,6 +155,10 @@ class LinearSystemVerifier:
         solution_match = _SOLUTION_STEP.fullmatch(steps[1])
         if solution_match is None:
             raise CandidateParseError("malformed solution step")
-        stated_solution = _exact_integer_matrix(json.loads(solution_match.group(1)))
-        if stated_solution != expected:
+        stated_solution = matrix_from_json(
+            solution_match.group(1),
+            rows=expected.rows,
+            columns=1,
+        )
+        if not matrices_equivalent(stated_solution, expected):
             raise CandidateParseError("incorrect solution in derivation steps")

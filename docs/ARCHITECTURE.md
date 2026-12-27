@@ -134,6 +134,12 @@ solution steps, and candidate-answer string by SHA-256. The Parquet writer rejec
 result that certifies a different problem, steps, or answer than those stored in
 the row.
 
+For Wave 1 multi-framing and Tier 2 enrichment, the proposed contract is
+spec-first: the verifier consumes a canonical machine-readable `problem_spec`
+and prose is a presentation layer. See
+[FRAMING_AND_VERIFICATION.md](FRAMING_AND_VERIFICATION.md). The Phase 0
+prose-parsing verifiers remain legacy compatibility paths.
+
 ---
 
 ## 4. Deduplication, Controlled Variation & Anti-Leakage
@@ -204,7 +210,7 @@ Designed to work cleanly at 500k rows **and** scale smoothly to 10M–30M+ rows 
 - **Per-branch subsets (configs):** e.g., `load_dataset("<repo>", "linear_algebra")`, `load_dataset("<repo>", "cross_branch")`, so users can stream or download only what they need.
 - **`balanced_core` subset:** A curated, evenly balanced ~500k–1M slice spanning all active branches and difficulty bands—the default entry point for indie open-source trainers.
 - **`full` subset:** The complete archive across all waves.
-- **`verifiers/` package (bundled in repo or companion GitHub repo):** Lightweight, zero-bloat Python package exposing `verify_answer(row, candidate)` so any lab can plug the dataset straight into an RLVR training loop.
+- **`verifiers/` package (bundled in repo or companion GitHub repo):** Lightweight, zero-bloat Python package exposing `verify_answer(row, candidate, steps=None)` so any lab can plug the dataset straight into an RLVR training loop. Answer-only calls produce L2; supplying candidate steps enables L3 grading.
 - **Dataset Card (`README.md` on HF):** Full statistics table (rows per MSC2020 branch, difficulty distribution, verification-level breakdown, contamination checks, and license).
 
 ---
