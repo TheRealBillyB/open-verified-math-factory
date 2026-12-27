@@ -175,6 +175,133 @@ def test_sqlite_pipeline_matches_memory(tmp_path: Path) -> None:
     assert sqlite_run.manifest["dedup"]["database_sha256"]
 
 
+def test_rlvr_rejects_spec_hash_mismatch(tmp_path: Path) -> None:
+    from mathfactory_rlvr import verify_answer, verify_answer_details
+
+    generated = _generated("msc15_linear_system_v1")
+    verifier = create_verifier(generated.verifier_id)
+    verification = verifier.verify(
+        generated.problem,
+        generated.problem.final_answer,
+        generated.problem.solution_steps,
+    )
+    writer = VerifiedParquetWriter(tmp_path)
+    writer.write(generated, verification, split="train")
+    row = read_parquet_rows(writer.close()[0])[0]
+
+    import copy
+
+    import sympy as sp
+
+    mutated_spec = copy.deepcopy(generated.problem.problem_spec)
+    assert mutated_spec is not None
+    mutated_spec["inputs"]["b"][0][0] += 1
+    matrix = sp.Matrix(mutated_spec["inputs"]["A"])
+    rhs = sp.Matrix(mutated_spec["inputs"]["b"])
+    solution = matrix.LUsolve(rhs)
+    candidate = json.dumps([[str(value)] for value in solution])
+
+    mutated_problem = replace(
+        generated.problem,
+        problem_spec=mutated_spec,
+        spec_hash=None,
+    )
+    assert verifier.verify(mutated_problem, candidate).passed
+
+    tampered_row = dict(row)
+    tampered_row["problem_spec"] = json.dumps(mutated_spec, sort_keys=True)
+    assert not verify_answer(tampered_row, candidate)
+    details = verify_answer_details(tampered_row, candidate)
+    assert not details["passed"]
+    assert "spec_hash" in details["errors"][0]
+
+
+def test_sqlite_run_resumes_after_committed_shard_crash(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    config = GenerationConfig(
+        master_seed=7,
+        count_per_generator=5,
+        generator_ids=("msc15_linear_system_v1",),
+        workers=1,
+        task_batch_size=2,
+        rows_per_shard=2,
+        dedup_backend="sqlite",
+        dedup_path=tmp_path / "dedup.sqlite",
+        output_dir=tmp_path / "output",
+        manifest_dir=tmp_path / "audits",
+    )
+    with (
+        patch.object(
+            VerifiedParquetWriter,
+            "commit_pending",
+            side_effect=RuntimeError("simulated crash"),
+        ),
+        pytest.raises(RuntimeError, match="simulated crash"),
+    ):
+        run_generation(config, run_id="crash-run")
+
+    resumed = run_generation(config, run_id="crash-run")
+    assert resumed.manifest["dedup"]["resumed"]
+    assert resumed.stats.attempted == 5
+    assert resumed.stats.written == 5
+    assert resumed.manifest["stats"]["written"] == 5
+    assert len(resumed.output_files) == 3
+    assert (tmp_path / "output" / "crash-run" / "part-00000.parquet").exists()
+
+    rows = [row for path in resumed.output_files for row in read_parquet_rows(path)]
+    assert len(rows) == 5
+    assert len({row["id"] for row in rows}) == 5
+
+    with pytest.raises(FileExistsError):
+        run_generation(config, run_id="crash-run")
+
+
+def test_cleanup_does_not_touch_other_run_directories(tmp_path: Path) -> None:
+    from mathfactory.dedup_sqlite import cleanup_orphan_temporary_shards
+
+    run_a = tmp_path / "run-a"
+    run_b = tmp_path / "run-b"
+    run_a.mkdir()
+    run_b.mkdir()
+    temp_a = run_a / "part-00000.parquet.tmp"
+    temp_b = run_b / "part-00000.parquet.tmp"
+    temp_a.write_bytes(b"a")
+    temp_b.write_bytes(b"b")
+
+    assert cleanup_orphan_temporary_shards(run_a) == 1
+    assert not temp_a.exists()
+    assert temp_b.exists()
+
+
+def test_mixed_framing_run_shares_structure_and_split(tmp_path: Path) -> None:
+    config = GenerationConfig(
+        master_seed=9,
+        count_per_generator=20,
+        generator_ids=(
+            "msc15_linear_system_v1",
+            "msc15_linear_system_word_v1",
+        ),
+        workers=1,
+        output_dir=tmp_path / "output",
+        manifest_dir=tmp_path / "audits",
+    )
+    run = run_generation(config, run_id="mixed-framings")
+    rows = [row for path in run.output_files for row in read_parquet_rows(path)]
+    assert len(rows) == 40
+
+    by_structure: dict[str, list[dict[str, object]]] = {}
+    for row in rows:
+        by_structure.setdefault(str(row["structure_hash"]), []).append(row)
+    assert len(by_structure) == 20
+    for group in by_structure.values():
+        assert {row["generator_id"] for row in group} == {
+            "msc15_linear_system_v1",
+            "msc15_linear_system_word_v1",
+        }
+        assert len({row["split"] for row in group}) == 1
+
+
 def test_unverified_row_cannot_be_written(tmp_path: Path) -> None:
     generated = _generated()
     writer = VerifiedParquetWriter(tmp_path)

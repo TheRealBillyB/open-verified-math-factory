@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from pathlib import Path
 
@@ -14,9 +15,10 @@ from .dedup import (
     hamming_distance,
     simhash64,
 )
+from .metrics import RunStats
 from .storage import sha256_file
 
-SQLITE_DEDUP_SCHEMA_VERSION = "2"
+SQLITE_DEDUP_SCHEMA_VERSION = "3"
 
 
 def _hex_to_blob(value: str) -> bytes:
@@ -95,12 +97,24 @@ class SQLiteDedupGate:
             ) WITHOUT ROWID;
             CREATE TABLE IF NOT EXISTS batches (
                 batch_id TEXT PRIMARY KEY,
+                run_id TEXT,
                 batch_index INTEGER NOT NULL,
                 shard_path TEXT,
                 shard_sha256 TEXT,
                 row_count INTEGER NOT NULL,
                 committed_at TEXT NOT NULL,
-                published INTEGER NOT NULL DEFAULT 0
+                published INTEGER NOT NULL DEFAULT 0,
+                stats_json TEXT
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS runs (
+                run_id TEXT PRIMARY KEY,
+                resume_config_sha256 TEXT NOT NULL,
+                config_json TEXT NOT NULL,
+                status TEXT NOT NULL,
+                started_at TEXT NOT NULL,
+                finished_at TEXT,
+                manifest_path TEXT,
+                stats_json TEXT
             ) WITHOUT ROWID;
             CREATE INDEX IF NOT EXISTS idx_batches_shard_path
                 ON batches(shard_path);
@@ -150,26 +164,32 @@ class SQLiteDedupGate:
         shard_sha256: str | None = None,
         row_count: int = 0,
         committed_at: str | None = None,
+        run_id: str | None = None,
+        stats_json: str | None = None,
     ) -> None:
         if not self._in_batch:
             raise RuntimeError("no active dedup batch")
         if batch_id is not None:
             if batch_index is None or committed_at is None:
                 raise ValueError("batch_index and committed_at are required")
+            if run_id is None:
+                run_id = batch_id.rsplit(":", 1)[0]
             self._connection.execute(
                 """
                 INSERT INTO batches(
-                    batch_id, batch_index, shard_path, shard_sha256,
-                    row_count, committed_at
-                ) VALUES (?, ?, ?, ?, ?, ?)
+                    batch_id, run_id, batch_index, shard_path, shard_sha256,
+                    row_count, committed_at, published, stats_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
                 """,
                 (
                     batch_id,
+                    run_id,
                     batch_index,
                     shard_path,
                     shard_sha256,
                     row_count,
                     committed_at,
+                    stats_json,
                 ),
             )
         self._connection.commit()
@@ -303,6 +323,79 @@ class SQLiteDedupGate:
         row = self._connection.execute("SELECT COUNT(*) FROM structures").fetchone()
         return int(row[0])
 
+    def get_run(self, run_id: str) -> dict[str, object] | None:
+        row = self._connection.execute(
+            "SELECT status, resume_config_sha256, config_json, manifest_path, "
+            "started_at FROM runs WHERE run_id = ?",
+            (run_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "status": str(row[0]),
+            "resume_config_sha256": str(row[1]),
+            "config_json": str(row[2]),
+            "manifest_path": row[3],
+            "started_at": str(row[4]),
+        }
+
+    def create_run(
+        self,
+        *,
+        run_id: str,
+        resume_config_sha256: str,
+        config_json: str,
+        started_at: str,
+        manifest_path: str,
+    ) -> None:
+        self._connection.execute(
+            "INSERT INTO runs("
+            "run_id, resume_config_sha256, config_json, status, started_at, "
+            "manifest_path"
+            ") VALUES (?, ?, ?, 'running', ?, ?)",
+            (run_id, resume_config_sha256, config_json, started_at, manifest_path),
+        )
+
+    def finish_run(
+        self,
+        *,
+        run_id: str,
+        finished_at: str,
+        manifest_path: str,
+        stats_json: str,
+    ) -> None:
+        self._connection.execute(
+            "UPDATE runs SET status = 'complete', finished_at = ?, "
+            "manifest_path = ?, stats_json = ? WHERE run_id = ?",
+            (finished_at, manifest_path, stats_json, run_id),
+        )
+
+    def committed_batch_indices(self, run_id: str) -> set[int]:
+        rows = self._connection.execute(
+            "SELECT batch_index FROM batches WHERE run_id = ?",
+            (run_id,),
+        ).fetchall()
+        return {int(row[0]) for row in rows}
+
+    def committed_shards_for_run(self, run_id: str) -> list[str]:
+        rows = self._connection.execute(
+            "SELECT shard_path FROM batches "
+            "WHERE run_id = ? AND shard_path IS NOT NULL ORDER BY batch_index",
+            (run_id,),
+        ).fetchall()
+        return [str(row[0]) for row in rows]
+
+    def load_run_stats(self, run_id: str) -> RunStats:
+        stats = RunStats()
+        rows = self._connection.execute(
+            "SELECT stats_json FROM batches "
+            "WHERE run_id = ? AND stats_json IS NOT NULL ORDER BY batch_index",
+            (run_id,),
+        ).fetchall()
+        for (stats_json,) in rows:
+            stats.merge_from(RunStats.from_snapshot(json.loads(stats_json)))
+        return stats
+
     def committed_shards(self) -> list[tuple[str, str, str, int]]:
         rows = self._connection.execute(
             "SELECT batch_id, shard_path, shard_sha256, row_count FROM batches "
@@ -352,11 +445,17 @@ def recover_committed_shards(gate: SQLiteDedupGate) -> None:
         gate.mark_shard_published(batch_id)
 
 
-def cleanup_orphan_temporary_shards(root: str | Path) -> int:
-    """Remove uncommitted temporary shards after recovery has run."""
+def cleanup_orphan_temporary_shards(
+    root: str | Path,
+    protected_paths: set[str] | frozenset[str] = frozenset(),
+) -> int:
+    """Remove uncommitted temporary shards without touching other runs."""
 
     removed = 0
     for temporary_path in Path(root).rglob("*.parquet.tmp"):
+        final_path = temporary_path.with_suffix("").as_posix()
+        if final_path in protected_paths:
+            continue
         temporary_path.unlink()
         removed += 1
     return removed

@@ -26,6 +26,9 @@ uv run mathfactory selftest --samples 1000
 # Generate with the persistent SQLite dedup backend.
 uv run mathfactory generate --count 25 --workers 1 --dedup-backend sqlite --dedup-path outputs/dedup.sqlite
 
+# Resume an interrupted SQLite run with the same run ID and generation config.
+uv run mathfactory generate --count 25 --workers 1 --dedup-backend sqlite --dedup-path outputs/dedup.sqlite --run-id my-run
+
 # Reproduce the 1M-candidate backend equivalence/performance benchmark.
 uv run python benchmarks/dedup_1m.py
 

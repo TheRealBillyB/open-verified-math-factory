@@ -18,9 +18,16 @@ class RunStats:
     verification_levels: Counter[str] = field(default_factory=Counter)
     seen_structures: set[str] = field(default_factory=set)
     skipped: Counter[str] = field(default_factory=Counter)
+    structure_attempts: list[tuple[str, str]] = field(default_factory=list)
 
-    def record_attempt(self) -> None:
+    def record_attempt(
+        self,
+        generator_id: str | None = None,
+        structure_hash: str | None = None,
+    ) -> None:
         self.attempted += 1
+        if generator_id is not None and structure_hash is not None:
+            self.structure_attempts.append((generator_id, structure_hash))
 
     def record_verified(self, *, structure_hash: str) -> None:
         self.verified += 1
@@ -66,6 +73,70 @@ class RunStats:
             "difficulty_histogram": dict(sorted(self.difficulty.items())),
             "verification_levels": dict(sorted(self.verification_levels.items())),
         }
+
+    def to_snapshot(self) -> dict[str, Any]:
+        return {
+            "attempted": self.attempted,
+            "verified": self.verified,
+            "written": self.written,
+            "rejections": dict(self.rejections),
+            "branches": dict(self.branches),
+            "difficulty": dict(self.difficulty),
+            "verification_levels": dict(self.verification_levels),
+            "seen_structures": sorted(self.seen_structures),
+            "skipped": dict(self.skipped),
+            "structure_attempts": [
+                [generator_id, structure_hash]
+                for generator_id, structure_hash in self.structure_attempts
+            ],
+        }
+
+    @classmethod
+    def from_snapshot(cls, data: dict[str, Any]) -> RunStats:
+        return cls(
+            attempted=int(data.get("attempted", 0)),
+            verified=int(data.get("verified", 0)),
+            written=int(data.get("written", 0)),
+            rejections=Counter(data.get("rejections", {})),
+            branches=Counter(data.get("branches", {})),
+            difficulty=Counter(data.get("difficulty", {})),
+            verification_levels=Counter(data.get("verification_levels", {})),
+            seen_structures=set(data.get("seen_structures", [])),
+            skipped=Counter(data.get("skipped", {})),
+            structure_attempts=[
+                (str(generator_id), str(structure_hash))
+                for generator_id, structure_hash in data.get("structure_attempts", [])
+            ],
+        )
+
+    def clone(self) -> RunStats:
+        return RunStats.from_snapshot(self.to_snapshot())
+
+    def delta_from(self, previous: RunStats) -> RunStats:
+        return RunStats(
+            attempted=self.attempted - previous.attempted,
+            verified=self.verified - previous.verified,
+            written=self.written - previous.written,
+            rejections=self.rejections - previous.rejections,
+            branches=self.branches - previous.branches,
+            difficulty=self.difficulty - previous.difficulty,
+            verification_levels=self.verification_levels - previous.verification_levels,
+            seen_structures=self.seen_structures - previous.seen_structures,
+            skipped=self.skipped - previous.skipped,
+            structure_attempts=self.structure_attempts[len(previous.structure_attempts) :],
+        )
+
+    def merge_from(self, delta: RunStats) -> None:
+        self.attempted += delta.attempted
+        self.verified += delta.verified
+        self.written += delta.written
+        self.rejections.update(delta.rejections)
+        self.branches.update(delta.branches)
+        self.difficulty.update(delta.difficulty)
+        self.verification_levels.update(delta.verification_levels)
+        self.seen_structures.update(delta.seen_structures)
+        self.skipped.update(delta.skipped)
+        self.structure_attempts.extend(delta.structure_attempts)
 
 
 @dataclass(frozen=True, slots=True)

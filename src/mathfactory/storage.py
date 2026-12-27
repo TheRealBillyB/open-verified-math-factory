@@ -157,16 +157,19 @@ class VerifiedParquetWriter:
         rows_per_shard: int = 100_000,
         compression_level: int = 9,
         auto_flush: bool = True,
+        start_shard_index: int = 0,
     ) -> None:
         if rows_per_shard < 1:
             raise ValueError("rows_per_shard must be positive")
+        if start_shard_index < 0:
+            raise ValueError("start_shard_index cannot be negative")
         self.output_dir = Path(output_dir)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self.rows_per_shard = rows_per_shard
         self.compression_level = compression_level
         self.auto_flush = auto_flush
         self._buffer: list[dict[str, Any]] = []
-        self._shard_index = 0
+        self._shard_index = start_shard_index
         self._pending: PendingShard | None = None
         self.files: list[Path] = []
 
@@ -243,6 +246,19 @@ class VerifiedParquetWriter:
             self.commit_pending(self._pending)
         self.flush()
         return list(self.files)
+
+
+def next_shard_index(output_dir: str | Path) -> int:
+    """Return the next unused part index for a run directory."""
+
+    highest = -1
+    for path in Path(output_dir).glob("part-*.parquet"):
+        try:
+            index = int(path.stem.split("-", 1)[1])
+        except (IndexError, ValueError):
+            continue
+        highest = max(highest, index)
+    return highest + 1
 
 
 def read_parquet_rows(path: str | Path) -> list[dict[str, Any]]:

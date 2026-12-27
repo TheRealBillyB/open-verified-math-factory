@@ -9,9 +9,10 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from mathfactory.models import RawProblem
+from mathfactory.models import RawProblem, VerificationResult
 from mathfactory.registry import create_verifier
 from mathfactory.spec import parse_spec_json
+from mathfactory.verification import candidate_answer_sha256
 
 
 def _problem_from_row(row: Mapping[str, Any]) -> RawProblem:
@@ -47,9 +48,19 @@ def verify_answer_details(
 ) -> dict[str, Any]:
     """Return a detailed answer-only or step-aware verification result."""
 
-    verifier_id = str(row["verifier_id"])
+    verifier_id = str(row.get("verifier_id", "unknown"))
+    try:
+        problem = _problem_from_row(row)
+    except Exception as exc:
+        return VerificationResult(
+            passed=False,
+            verifier_id=verifier_id,
+            candidate_answer_sha256=candidate_answer_sha256(candidate),
+            errors=(f"invalid problem row: {exc}",),
+        ).to_dict()
+
     verifier = create_verifier(verifier_id)
-    result = verifier.verify(_problem_from_row(row), candidate, steps=steps)
+    result = verifier.verify(problem, candidate, steps=steps)
     return result.to_dict()
 
 

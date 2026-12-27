@@ -15,3 +15,6 @@ def test_dedup_benchmark_backends_are_equivalent(tmp_path: Path) -> None:
     assert result["candidates"] == 5_000
     assert result["structure_count"] > 0
     assert result["memory_rejections"] == result["sqlite_rejections"]
+    assert result["row_order_sha256"]
+    assert result["parquet_rows"] == result["accepted"]
+    assert result["recovery_probe"]["recovered"]

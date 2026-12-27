@@ -20,7 +20,8 @@ pending.
 - Spec-first verification for the linear-system pilot, including a second
   registered framing `msc15_linear_system_word_v1`. Both framings share the same
   canonical `problem_spec`, `spec_hash`, structure, answer, and steps for a given
-  seed while rendering different prose.
+  seed while rendering different prose. Shared `structure_family` and
+  `seed_scope` keep split assignment and framing caps aligned across framings.
 - Candidate parsers for exact integers, rationals, JSON matrices, and an
   AST-whitelisted SymPy expression grammar with integer, exponent, value-bit,
   syntax-tree, and expansion-complexity limits. Python/SymPy eval-based parsing
@@ -46,9 +47,11 @@ pending.
   seeds, preflight self-test reports, run statistics, output sizes, dedup backend
   identity, and SHA-256 output hashes.
 - `mathfactory_rlvr.verify_answer()` and detailed verification API with optional
-  `steps` for L3 grading.
-- A SQLite persistent dedup backend with two-phase Parquet publication and
-  committed-shard recovery.
+  `steps` for L3 grading and strict `problem_spec`/`spec_hash` validation.
+- A SQLite persistent dedup backend with two-phase Parquet publication,
+  committed-shard recovery, and same-run-ID resume that restores statistics and
+  saturation state. RLVR rejects rows whose `problem_spec` does not match the
+  stored `spec_hash`.
 - Unit tests, safe-parser tests, mutation tests, pipeline tests, backend
   equivalence tests, and 1,000-case self-tests for every registered generator.
   `mathfactory generate` runs the preflight self-test by default;
@@ -58,7 +61,7 @@ pending.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 66 tests pass.
+- pytest: 71 tests pass.
 - `mathfactory selftest --samples 1000`: all four registered generator variants
   pass generated-answer, incorrect-candidate, and invalid-step checks.
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
@@ -68,8 +71,10 @@ pending.
 - Two independent 300-attempt runs with the same seed produced byte-identical
   Parquet shards.
 - Generated rows round-trip through Parquet and pass the RLVR API.
-- The 1M-candidate dedup benchmark produced identical decision streams for the
-  in-memory and SQLite backends; see `benchmarks/results/dedup_1m.json`.
+- The 1M-candidate dedup benchmark produced identical decision streams and
+  Parquet row ordering for the in-memory and SQLite backends. It also verified
+  committed-shard recovery after a simulated mid-publication crash; see
+  `benchmarks/results/dedup_1m.json`.
 
 ## Known Limitations Before Wave 1 Scale
 

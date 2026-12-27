@@ -141,7 +141,11 @@ def test_linear_spec_verifier_ignores_prose() -> None:
     mutated_spec = copy.deepcopy(problem.problem_spec)
     assert mutated_spec is not None
     mutated_spec["inputs"]["b"][0][0] += 1
-    mutated_problem = replace(problem, problem_spec=mutated_spec)
+    mutated_problem = replace(
+        problem,
+        problem_spec=mutated_spec,
+        spec_hash=None,
+    )
     assert mutated_problem.spec_hash != problem.spec_hash
     spec_result = verifier.verify(
         mutated_problem,

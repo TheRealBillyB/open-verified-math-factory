@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import time
@@ -31,6 +32,7 @@ from .registry import create_generator, create_verifier, generator_ids, load_bui
 from .seeding import derive_seed, rng_for
 from .storage import (
     VerifiedParquetWriter,
+    next_shard_index,
     sha256_file,
     validate_parquet_split_isolation,
 )
@@ -166,8 +168,9 @@ def _tasks_for(config: GenerationConfig) -> list[_Task]:
     for generator_id in selected:
         generator = create_generator(generator_id)
         low, high = generator.difficulty_range
+        seed_scope = getattr(generator, "seed_scope", None) or generator_id
         for index in range(config.count_per_generator):
-            seed = derive_seed(config.master_seed, generator_id, index)
+            seed = derive_seed(config.master_seed, seed_scope, index)
             difficulty = (
                 config.difficulty
                 if config.difficulty is not None
@@ -182,10 +185,13 @@ def _iter_runnable_batches(
     state: _RunState,
     *,
     batch_size: int,
-) -> Iterable[list[_Task]]:
+    skip_indices: set[int] | frozenset[int] = frozenset(),
+) -> Iterable[tuple[int, list[_Task]]]:
     """Yield fixed batches, skipping saturated generators at batch boundaries."""
 
-    for start in range(0, len(tasks), batch_size):
+    for batch_index, start in enumerate(range(0, len(tasks), batch_size)):
+        if batch_index in skip_indices:
+            continue
         runnable: list[_Task] = []
         for task in tasks[start : start + batch_size]:
             tracker = state.saturation.get(task.generator_id)
@@ -193,8 +199,7 @@ def _iter_runnable_batches(
                 state.stats.record_skip("saturation_stop")
                 continue
             runnable.append(task)
-        if runnable:
-            yield runnable
+        yield batch_index, runnable
 
 
 class _BatchRunner:
@@ -219,6 +224,35 @@ class _BatchRunner:
     def close(self) -> None:
         if self._executor is not None:
             self._executor.shutdown(wait=True)
+
+
+def _resume_config_sha256(config: GenerationConfig) -> str:
+    data = config.to_dict()
+    for key in ("workers", "require_selftest", "selftest_samples"):
+        data.pop(key, None)
+    payload = json.dumps(data, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _restore_run_state(
+    gate: DedupGate | SQLiteDedupGate,
+    run_id: str,
+    config: GenerationConfig,
+    selected: tuple[str, ...],
+) -> _RunState:
+    stats = gate.load_run_stats(run_id) if isinstance(gate, SQLiteDedupGate) else RunStats()
+    state = _RunState(stats=stats)
+    for generator_id in selected:
+        tracker = SaturationTracker(
+            window_size=config.saturation_window_size,
+            threshold=config.saturation_threshold,
+            consecutive_windows=config.saturation_consecutive_windows,
+        )
+        for attempt_generator, structure_hash in stats.structure_attempts:
+            if attempt_generator == generator_id:
+                tracker.add(structure_hash)
+        state.saturation[generator_id] = tracker
+    return state
 
 
 def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> GenerationRun:
@@ -251,7 +285,11 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
         test_fraction=DATASET_TEST_FRACTION,
         seed=DATASET_SPLIT_SEED,
     )
+    resume_config_hash = _resume_config_sha256(config)
+    resume = False
+    committed_indices: set[int] = set()
     dedup_path: Path | None = None
+
     if config.dedup_backend == "sqlite":
         dedup_path = config.dedup_path or (config.output_dir / "dedup.sqlite")
         gate = SQLiteDedupGate(
@@ -260,21 +298,47 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
             split_assigner=split_assigner,
         )
         recover_committed_shards(gate)
-        cleanup_orphan_temporary_shards(config.output_dir)
+        existing_run = gate.get_run(actual_run_id)
+        if manifest_path.exists():
+            raise FileExistsError(f"run_id already exists: {actual_run_id}; choose a new run ID")
+        if existing_run is not None:
+            if existing_run["resume_config_sha256"] != resume_config_hash:
+                raise ValueError(f"run_id {actual_run_id} exists with a different configuration")
+            resume = True
+            started_at = str(existing_run["started_at"])
+        else:
+            if run_output_dir.exists():
+                raise FileExistsError(
+                    f"run_id already exists: {actual_run_id}; choose a new run ID"
+                )
+            started_at = utc_timestamp()
+            gate.create_run(
+                run_id=actual_run_id,
+                resume_config_sha256=resume_config_hash,
+                config_json=json.dumps(config.to_dict(), sort_keys=True),
+                started_at=started_at,
+                manifest_path=manifest_path.as_posix(),
+            )
+        committed_indices = gate.committed_batch_indices(actual_run_id)
+        cleanup_orphan_temporary_shards(
+            run_output_dir,
+            gate.committed_shard_paths(),
+        )
     else:
+        if run_output_dir.exists() or manifest_path.exists():
+            raise FileExistsError(f"run_id already exists: {actual_run_id}; choose a new run ID")
+        started_at = utc_timestamp()
         gate = DedupGate(
             framing_cap=config.framing_cap,
             split_assigner=split_assigner,
         )
 
-    if run_output_dir.exists() or manifest_path.exists():
-        raise FileExistsError(f"run_id already exists: {actual_run_id}; choose a new run ID")
-    started_at = utc_timestamp()
-    state = _RunState()
+    state = _restore_run_state(gate, actual_run_id, config, selected)
     writer = VerifiedParquetWriter(
         run_output_dir,
         rows_per_shard=config.rows_per_shard,
         auto_flush=False,
+        start_shard_index=next_shard_index(run_output_dir),
     )
     tasks = _tasks_for(config)
     effective_workers = min(config.workers, len(tasks)) if tasks else 1
@@ -282,11 +346,18 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
         tasks,
         state,
         batch_size=min(config.task_batch_size, config.rows_per_shard),
+        skip_indices=committed_indices,
     )
     runner = _BatchRunner(effective_workers)
     completed = False
     try:
-        for batch_index, batch in enumerate(batches):
+        batch_iterator = iter(batches)
+        while True:
+            before_stats = state.stats.clone()
+            try:
+                batch_index, batch = next(batch_iterator)
+            except StopIteration:
+                break
             batch_id = f"{actual_run_id}:{batch_index}"
             gate.begin_batch()
             pending = None
@@ -302,6 +373,11 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
                     )
                 if isinstance(gate, SQLiteDedupGate):
                     pending = writer.prepare_flush()
+                    delta = state.stats.delta_from(before_stats)
+                    # Mark the commit as attempted before calling SQLite. If the
+                    # process dies during commit, the temporary shard is retained
+                    # and the recovery path decides whether it was committed.
+                    committed = True
                     gate.commit_batch(
                         batch_id=batch_id,
                         batch_index=batch_index,
@@ -309,8 +385,13 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
                         shard_sha256=pending.sha256 if pending is not None else None,
                         row_count=pending.row_count if pending is not None else 0,
                         committed_at=utc_timestamp(),
+                        run_id=actual_run_id,
+                        stats_json=json.dumps(
+                            delta.to_snapshot(),
+                            sort_keys=True,
+                            separators=(",", ":"),
+                        ),
                     )
-                    committed = True
                     if pending is not None:
                         writer.commit_pending(pending)
                         gate.mark_shard_published(batch_id)
@@ -330,13 +411,32 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
             gate.close()
 
     try:
-        output_files = writer.close()
+        new_output_files = writer.close()
+        if isinstance(gate, SQLiteDedupGate):
+            output_paths = {path.as_posix() for path in new_output_files} | set(
+                gate.committed_shards_for_run(actual_run_id)
+            )
+            output_files = [Path(path) for path in sorted(output_paths)]
+        else:
+            output_files = new_output_files
         structure_count = gate.structure_count()
+        finished_at = utc_timestamp()
+        if isinstance(gate, SQLiteDedupGate):
+            gate.finish_run(
+                run_id=actual_run_id,
+                finished_at=finished_at,
+                manifest_path=manifest_path.as_posix(),
+                stats_json=json.dumps(
+                    state.stats.to_snapshot(),
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ),
+            )
     finally:
         gate.close()
+
     dedup_database_sha256 = sha256_file(dedup_path) if dedup_path is not None else None
     split_isolation = validate_parquet_split_isolation(output_files)
-    finished_at = utc_timestamp()
     manifest = create_manifest(
         run_id=actual_run_id,
         config=config.to_dict(),
@@ -346,6 +446,7 @@ def run_generation(config: GenerationConfig, *, run_id: str | None = None) -> Ge
         finished_at=finished_at,
         dedup_state={
             "backend": config.dedup_backend,
+            "resumed": resume,
             "structure_count": structure_count,
             "framing_cap": gate.framing_cap,
             "split_policy": {
@@ -386,11 +487,11 @@ def _consume_result(
     writer: VerifiedParquetWriter,
     config: GenerationConfig,
 ) -> None:
-    state.stats.record_attempt()
     structure_hash = make_structure_hash(
-        result.generator_id,
+        result.problem.structure_family or result.generator_id,
         result.problem.structure_key,
     )
+    state.stats.record_attempt(result.generator_id, structure_hash)
     tracker = state.saturation.setdefault(
         result.generator_id,
         SaturationTracker(
@@ -460,11 +561,12 @@ def run_selftest(
     generator = create_generator(generator_id)
     verifier = create_verifier(generator.verifier_id)
     low, high = generator.difficulty_range
+    seed_scope = getattr(generator, "seed_scope", None) or generator_id
     failures: list[str] = []
     started = time.perf_counter()
 
     for index in range(samples):
-        seed = derive_seed(master_seed, generator_id, index)
+        seed = derive_seed(master_seed, seed_scope, index)
         sample_difficulty = (
             difficulty if difficulty is not None else _difficulty_for(seed, low, high)
         )

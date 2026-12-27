@@ -123,7 +123,22 @@ CREATE TABLE fingerprint_bands (
 Candidates must still be compared by the same exact Hamming/Jaccard rule as the
 in-memory implementation so backend choice does not change acceptance.
 
-### Crash Recovery
+### Resume Semantics
+
+A crashed SQLite run is resumed by rerunning the same command with the same
+`--run-id` and generation-affecting configuration. Worker count and preflight
+self-test settings may change.
+
+On resume, the pipeline:
+
+1. Recovers committed-but-unpublished shards for the run.
+2. Restores per-batch statistics and saturation state.
+3. Skips already committed batch indices.
+4. Continues at the next shard index and writes one final manifest containing
+   recovered and newly written shards.
+
+A different `--run-id` starts a separate run; it does not absorb the old run's
+shards or manifest. Completed runs are immutable and must use a new ID.
 
 - Commit batch transactions atomically with a `batches` record.
 - On restart, recover only batches not yet marked `published`; verify hashes and
@@ -146,7 +161,8 @@ Before Wave 1 volume:
 ### 1M-Candidate Result
 
 `benchmarks/dedup_1m.py` replayed 1,000,000 candidates (1,000 per batch) through
-both backends with identical decisions, splits, and rejection counts.
+both backends with identical decisions, splits, rejection counts, and Parquet
+row ordering. It also ran a crash-recovery probe.
 
 | Metric | Result |
 |---|---:|
@@ -155,12 +171,17 @@ both backends with identical decisions, splits, and rejection counts.
 | Exact duplicates rejected | 752 |
 | Framing-cap rejections | 248,846 |
 | Framing-type rejections | 904 |
-| In-memory time | 25.04 s |
-| SQLite time | 119.07 s |
-| SQLite database size | 117.2 MB |
+| In-memory dedup time | 26.33 s |
+| SQLite dedup time | 121.30 s |
+| Parquet writing time (both backends) | 46.13 s |
+| Parquet rows per backend | 749,498 |
+| Parquet bytes per backend | 57.65 MB |
+| SQLite database size | 117.17 MB |
 | Decision stream SHA-256 | `2e6596863d8806da17b3092a4666a5dc973d2d586f23a1843e7da34ae58a72e3` |
+| Row-order SHA-256 | `244123835c1b7181130545ed9c1742ef987bbb611eead13ab1add7099cb59870` |
+| Recovery probe | 100 rows recovered in 0.0044 s |
 
-SQLite is slower per candidate (roughly 8.4k candidates/s versus 40k in this
+SQLite is slower per candidate (roughly 8.2k candidates/s versus 38k in this
 run) because of indexed reads/writes, but it provides bounded memory and
 crash-safe resume. The result is recorded in
 `benchmarks/results/dedup_1m.json`.

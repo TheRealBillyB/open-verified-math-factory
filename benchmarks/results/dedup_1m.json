@@ -10,13 +10,23 @@
     "framing_cap_reached": 248846,
     "framing_type_already_used": 904
   },
-  "memory_seconds": 25.035714,
-  "sqlite_database_bytes": 117161984,
+  "memory_seconds": 26.326173,
+  "parquet_bytes_per_backend": 57648226,
+  "parquet_rows": 749498,
+  "parquet_seconds": 46.126901,
+  "recovery_probe": {
+    "recovered": true,
+    "rows": 100,
+    "seconds": 0.004362,
+    "sha256": "66bb298bcb5c1c742d939b24816046da6d8e2869fb224b89ac4cc012e4ca5001"
+  },
+  "row_order_sha256": "244123835c1b7181130545ed9c1742ef987bbb611eead13ab1add7099cb59870",
+  "sqlite_database_bytes": 117166080,
   "sqlite_rejections": {
     "exact_duplicate": 752,
     "framing_cap_reached": 248846,
     "framing_type_already_used": 904
   },
-  "sqlite_seconds": 119.071678,
+  "sqlite_seconds": 121.29581,
   "structure_count": 150000
 }

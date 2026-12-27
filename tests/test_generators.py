@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from mathfactory.dedup import make_structure_hash
 from mathfactory.models import VerificationLevel
 from mathfactory.registry import create_generator, create_verifier, generator_ids
 from mathfactory.seeding import derive_seed, rng_for
@@ -52,6 +53,11 @@ def test_linear_framings_share_spec_and_structure() -> None:
     assert symbolic.problem_spec == word.problem_spec
     assert symbolic.spec_hash == word.spec_hash
     assert symbolic.structure_key == word.structure_key
+    assert symbolic.structure_family == word.structure_family
+    assert make_structure_hash(
+        symbolic.structure_family,
+        symbolic.structure_key,
+    ) == make_structure_hash(word.structure_family, word.structure_key)
     assert symbolic.framing_type == "symbolic"
     assert word.framing_type == "word_problem"
     assert symbolic.problem != word.problem
@@ -67,6 +73,29 @@ def test_linear_framings_share_spec_and_structure() -> None:
     assert word_result.passed, word_result.errors
 
 
+def test_linear_framing_splits_match_across_seeds() -> None:
+    from mathfactory.dedup import SplitAssigner
+
+    assigner = SplitAssigner()
+    for index in range(200):
+        seed = derive_seed(0, "msc15_linear_system_v1", index)
+        symbolic = create_generator("msc15_linear_system_v1").generate(
+            rng_for(seed),
+            3,
+        )
+        word = create_generator("msc15_linear_system_word_v1").generate(
+            rng_for(seed),
+            3,
+        )
+        symbolic_hash = make_structure_hash(
+            symbolic.structure_family,
+            symbolic.structure_key,
+        )
+        word_hash = make_structure_hash(word.structure_family, word.structure_key)
+        assert symbolic_hash == word_hash
+        assert assigner.split_for(symbolic_hash) == assigner.split_for(word_hash)
+
+
 @pytest.mark.parametrize("generator_id", generator_ids())
 def test_selftest_and_generation_share_rng_sequence(generator_id: str) -> None:
     from mathfactory.pipeline import (
@@ -78,8 +107,9 @@ def test_selftest_and_generation_share_rng_sequence(generator_id: str) -> None:
 
     master_seed = 2026
     index = 9
-    seed = derive_seed(master_seed, generator_id, index)
     generator = create_generator(generator_id)
+    seed_scope = getattr(generator, "seed_scope", None) or generator_id
+    seed = derive_seed(master_seed, seed_scope, index)
     low, high = generator.difficulty_range
     difficulty = _difficulty_for(seed, low, high)
     expected = generator.generate(rng_for(seed), difficulty)

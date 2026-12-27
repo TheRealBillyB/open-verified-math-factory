@@ -16,6 +16,12 @@ For the same seed, both produce the same `problem_spec`, `spec_hash`,
 JSON plus `spec_hash` in Parquet. Verification receipts also bind
 `problem_spec_sha256`.
 
+The linear generators share a `structure_family` and `seed_scope`, so task
+creation and self-tests use the same parameter instance for both framings and
+the pipeline computes one `structure_hash` from
+`make_structure_hash(structure_family, structure_key)`. This keeps split
+assignment and framing-cap accounting shared across framings.
+
 The other two pilot verifiers remain legacy prose-based until they are migrated.
 
 ## Problem

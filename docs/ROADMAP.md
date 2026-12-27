@@ -22,9 +22,11 @@ persistent deduplication is required before Wave 1 scale.
 ### Pre-Wave 1 Hardening (Completed)
 - [x] Non-commutative-safe structural canonicalization.
 - [x] Spec-first verification contract proven on linear systems with symbolic and word-problem framings.
+- [x] Shared structure-family/seed-scope handling so framings share splits and caps.
 - [x] Canonical JSON `problem_spec` + `spec_hash` Parquet columns and receipt binding.
-- [x] SQLite persistent dedup backend with two-phase shard recovery.
-- [x] 1M-candidate backend equivalence/performance benchmark.
+- [x] RLVR spec-hash validation.
+- [x] SQLite persistent dedup backend with two-phase shard recovery and same-run resume.
+- [x] 1M-candidate backend equivalence/performance benchmark with row-order and recovery checks.
 
 ---
 

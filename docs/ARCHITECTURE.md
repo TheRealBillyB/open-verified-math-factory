@@ -210,6 +210,11 @@ Instead of forcing an arbitrary fixed count (e.g., 10,000) on every branch, each
 Schema version `2.0.0` adds the optional `problem_spec` and `spec_hash` columns.
 Legacy rows use null for both.
 
+`structure_hash` is computed from the generator's `structure_family` and canonical
+structure projection. Framings that must share caps and train/test assignment
+must share both `structure_family` and `seed_scope`; `generator_id` alone is not
+the structural namespace.
+
 ### Hugging Face Repository Structure
 Designed to work cleanly at 500k rows **and** scale smoothly to 10M–30M+ rows (~20–60 GB ZSTD Parquet):
 - **Per-branch subsets (configs):** e.g., `load_dataset("<repo>", "linear_algebra")`, `load_dataset("<repo>", "cross_branch")`, so users can stream or download only what they need.

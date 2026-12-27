@@ -20,6 +20,8 @@ class LinearSystemGenerator:
     branch_name = "linear_algebra"
     difficulty_range = (1, 10)
     framing_type = "symbolic"
+    structure_family = "msc15_linear_system_family"
+    seed_scope = "msc15_linear_system_family"
 
     def _build_spec(
         self,
@@ -91,6 +93,7 @@ class LinearSystemGenerator:
             framing_type=self.framing_type,
             solution_steps=steps,
             structure_key=structure_key,
+            structure_family=self.structure_family,
             problem_spec=spec,
         )
 

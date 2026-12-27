@@ -36,6 +36,7 @@ class RawProblem:
     framing_type: str = "symbolic"
     solution_steps: tuple[str, ...] = ()
     structure_key: str = ""
+    structure_family: str | None = None
     problem_spec: Mapping[str, Any] | None = None
     spec_hash: str | None = None
 
@@ -50,7 +51,10 @@ class RawProblem:
             from .spec import canonical_spec_json, spec_fingerprint
 
             canonical_spec_json(self.problem_spec)
-            object.__setattr__(self, "spec_hash", spec_fingerprint(self.problem_spec))
+            computed_hash = spec_fingerprint(self.problem_spec)
+            if self.spec_hash is not None and self.spec_hash != computed_hash:
+                raise ValueError("spec_hash does not match problem_spec")
+            object.__setattr__(self, "spec_hash", computed_hash)
         elif self.spec_hash is not None:
             raise ValueError("spec_hash requires problem_spec")
         if not self.structure_key:
