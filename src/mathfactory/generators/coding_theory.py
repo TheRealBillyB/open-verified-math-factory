@@ -56,9 +56,10 @@ class HammingCodeGenerator:
         received = spec["inputs"]["received"]
         return (
             "Decode the Hamming(7,4) word "
-            f"{received} using parity positions 1, 2, and 4. "
-            "Return the four data bits and the 1-based error position "
-            "(0 if there is no error) as JSON."
+            f"{received} using even parity with parity positions 1, 2, and 4; "
+            "data positions are 3, 5, 6, and 7 in that order. "
+            "Return a JSON object with keys data (the four data bits) and "
+            "error_position (the 1-based error position, or 0 if there is no error)."
         )
 
     def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
@@ -87,8 +88,10 @@ class HammingCodeWordProblemGenerator(HammingCodeGenerator):
     def _render(self, spec: dict[str, Any]) -> str:
         received = spec["inputs"]["received"]
         return (
-            "A 4-bit message was sent using a Hamming(7,4) code, but the "
-            f"received word is {received}. Correct at most one bit error and "
-            "return the original data bits plus the 1-based error position "
-            "(0 for none) as JSON."
+            "A 4-bit message was sent using a Hamming(7,4) code with even "
+            f"parity, but the received word is {received}. The parity positions "
+            "are 1, 2, and 4, and data positions are 3, 5, 6, and 7 in that "
+            "order. Correct at most one bit error. Return a JSON object with "
+            "keys data (the four original data bits) and error_position "
+            "(the 1-based error position, or 0 for none)."
         )

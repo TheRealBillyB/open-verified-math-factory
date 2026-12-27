@@ -8,11 +8,28 @@ from typing import Any
 from ..models import RawProblem
 from ..registry import register_generator
 
-_LATTICE_SIZES = (6, 12, 18, 24, 30, 36, 48, 60, 72, 84, 90, 96, 120, 180, 240, 360)
+_PRIME_POOL = (2, 3, 5, 7, 11)
 
 
 def divisors(n: int) -> list[int]:
     return [value for value in range(1, n + 1) if n % value == 0]
+
+
+def _lattice_modulus(rng: random.Random, difficulty: int) -> int:
+    """Build a modulus with more prime factors and larger exponents at depth."""
+
+    prime_count = min(2 + difficulty // 4, len(_PRIME_POOL))
+    exponent_cap = 1 + difficulty // 5
+    primes = sorted(rng.sample(_PRIME_POOL, k=prime_count))
+    n = 1
+    for prime in primes:
+        max_exponent = exponent_cap
+        while max_exponent > 1 and n * prime**max_exponent > 10_000:
+            max_exponent -= 1
+        if n * prime > 10_000:
+            continue
+        n *= prime ** rng.randint(1, max_exponent)
+    return n
 
 
 @register_generator
@@ -32,7 +49,7 @@ class DivisibilityLatticeGenerator:
         rng: random.Random,
         difficulty: int,
     ) -> tuple[dict[str, Any], str, tuple[str, ...], str]:
-        n = rng.choice(_LATTICE_SIZES)
+        n = _lattice_modulus(rng, difficulty)
         universe = divisors(n)
         a, b = rng.sample(universe, k=2)
         join = a * b // gcd(a, b)
@@ -63,7 +80,7 @@ class DivisibilityLatticeGenerator:
         return (
             f"In the divisibility lattice of positive divisors of {n}, "
             f"find the join (least common multiple) and meet (greatest common "
-            f"divisor) of {a} and {b}. Return a JSON object with join and meet."
+            f"divisor) of {a} and {b}. Return a JSON object with keys join and meet."
         )
 
     def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
@@ -96,5 +113,6 @@ class DivisibilityLatticeWordProblemGenerator(DivisibilityLatticeGenerator):
         return (
             f"Two maintenance cycles divide {n} days. Their periods are {a} "
             f"and {b} days. In the divisibility lattice, find their join "
-            "(first common repetition) and meet (largest shared divisor) as JSON."
+            "(first common repetition) and meet (largest shared divisor). "
+            "Return a JSON object with keys join and meet."
         )

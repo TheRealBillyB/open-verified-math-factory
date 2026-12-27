@@ -27,7 +27,7 @@ class HeatEquationVerifier(SpecVerifierBase):
         steps: Sequence[str] | None = None,
     ) -> object:
         self.require_no_steps(steps)
-        amplitude, diffusivity, mode = self._parse_spec(spec)
+        terms, diffusivity = self._parse_spec(spec)
         x = sp.Symbol("x")
         t = sp.Symbol("t")
         candidate = parse_sympy_expression(candidate_answer)
@@ -40,7 +40,7 @@ class HeatEquationVerifier(SpecVerifierBase):
         for boundary in (0, 1):
             if not expression_is_zero(candidate.subs(x, boundary)):
                 raise CandidateParseError("candidate violates a boundary condition")
-        expected_initial = amplitude * sp.sin(mode * sp.pi * x)
+        expected_initial = sum(amplitude * sp.sin(mode * sp.pi * x) for mode, amplitude in terms)
         if not expressions_equivalent(candidate.subs(t, 0), expected_initial):
             raise CandidateParseError("candidate does not satisfy the initial condition")
 
@@ -49,11 +49,15 @@ class HeatEquationVerifier(SpecVerifierBase):
             candidate_answer=candidate_answer,
             steps=steps,
             verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("pde_residual_zero", "boundary_and_initial_conditions"),
+            checks=(
+                "pde_residual_zero",
+                "boundary_and_initial_conditions",
+                "superposition_checked",
+            ),
         )
 
     @staticmethod
-    def _parse_spec(spec: Mapping[str, Any]) -> tuple[int, int, int]:
+    def _parse_spec(spec: Mapping[str, Any]) -> tuple[list[tuple[int, int]], int]:
         if not isinstance(spec, Mapping):
             raise CandidateParseError("problem_spec must be an object")
         if spec.get("spec_version") != 1:
@@ -63,10 +67,45 @@ class HeatEquationVerifier(SpecVerifierBase):
         inputs = spec.get("inputs")
         if not isinstance(inputs, Mapping):
             raise CandidateParseError("problem_spec inputs must be an object")
-        values = []
-        for key in ("amplitude", "diffusivity", "mode"):
-            value = inputs.get(key)
-            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
-                raise CandidateParseError(f"{key} must be a positive integer")
-            values.append(value)
-        return values[0], values[1], values[2]
+        diffusivity = inputs.get("diffusivity")
+        if (
+            isinstance(diffusivity, bool)
+            or not isinstance(diffusivity, int)
+            or not 1 <= diffusivity <= 20
+        ):
+            raise CandidateParseError("diffusivity must be a positive integer")
+
+        # Backward compatibility with the original single-mode spec.
+        if "terms" not in inputs:
+            values = []
+            for key in ("amplitude", "mode"):
+                value = inputs.get(key)
+                if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                    raise CandidateParseError(f"{key} must be a positive integer")
+                values.append(value)
+            return [(values[1], values[0])], diffusivity
+
+        raw_terms = inputs.get("terms")
+        if not isinstance(raw_terms, list) or not 1 <= len(raw_terms) <= 6:
+            raise CandidateParseError("heat terms must be a list of length 1..6")
+        terms: list[tuple[int, int]] = []
+        seen_modes: set[int] = set()
+        for raw in raw_terms:
+            if not isinstance(raw, Mapping):
+                raise CandidateParseError("each heat term must be an object")
+            mode = raw.get("mode")
+            amplitude = raw.get("amplitude")
+            if isinstance(mode, bool) or not isinstance(mode, int) or not 1 <= mode <= 30:
+                raise CandidateParseError("mode must be an integer from 1 to 30")
+            if (
+                isinstance(amplitude, bool)
+                or not isinstance(amplitude, int)
+                or not -100 <= amplitude <= 100
+                or amplitude == 0
+            ):
+                raise CandidateParseError("amplitude must be a nonzero integer")
+            if mode in seen_modes:
+                raise CandidateParseError("heat modes must be distinct")
+            seen_modes.add(mode)
+            terms.append((mode, amplitude))
+        return terms, diffusivity

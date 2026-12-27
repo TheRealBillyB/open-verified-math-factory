@@ -9,6 +9,22 @@ from ..models import RawProblem
 from ..registry import register_generator
 
 
+def _heat_solution(terms: list[dict[str, int]], diffusivity: int) -> sp.Expr:
+    x = sp.Symbol("x")
+    t = sp.Symbol("t")
+    return sum(
+        int(term["amplitude"])
+        * sp.exp(-diffusivity * (int(term["mode"]) * sp.pi) ** 2 * t)
+        * sp.sin(int(term["mode"]) * sp.pi * x)
+        for term in terms
+    )
+
+
+def _heat_initial(terms: list[dict[str, int]]) -> sp.Expr:
+    x = sp.Symbol("x")
+    return sum(int(term["amplitude"]) * sp.sin(int(term["mode"]) * sp.pi * x) for term in terms)
+
+
 @register_generator
 class HeatEquationGenerator:
     generator_id = "msc35_heat_mode_v1"
@@ -26,14 +42,12 @@ class HeatEquationGenerator:
         rng: random.Random,
         difficulty: int,
     ) -> tuple[dict[str, Any], str, tuple[str, ...], str]:
-        amplitude = rng.randint(1, 5)
+        mode_count = 1 if difficulty <= 3 else 2 if difficulty <= 7 else 3
+        max_mode = max(mode_count, 1 + difficulty // 2)
+        modes = sorted(rng.sample(range(1, max_mode + 1), k=mode_count))
+        terms = [{"mode": mode, "amplitude": rng.randint(1, 5)} for mode in modes]
         diffusivity = rng.randint(1, 3)
-        mode = 1 + difficulty // 2
-        x = sp.Symbol("x")
-        t = sp.Symbol("t")
-        solution = (
-            amplitude * sp.exp(-diffusivity * (mode * sp.pi) ** 2 * t) * sp.sin(mode * sp.pi * x)
-        )
+        solution = _heat_solution(terms, diffusivity)
         spec = {
             "spec_version": 1,
             "task_type": "heat_equation_mode",
@@ -43,21 +57,24 @@ class HeatEquationGenerator:
                 "interval": [0, 1],
             },
             "inputs": {
-                "amplitude": amplitude,
+                "terms": terms,
                 "diffusivity": diffusivity,
-                "mode": mode,
             },
             "answer_schema": {"kind": "sympy_expr", "variables": ["x", "t"]},
         }
-        structure_key = f"heat_mode:A={amplitude}:c={diffusivity}:n={mode}"
+        structure_key = (
+            f"heat_mode:terms={tuple((term['mode'], term['amplitude']) for term in terms)}"
+            f":c={diffusivity}"
+        )
         return spec, sp.sstr(solution), (), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
+        initial = sp.sstr(_heat_initial(values["terms"]))
         return (
             f"Solve u_t = {values['diffusivity']}*u_xx on 0 < x < 1 with "
             "u(0,t) = u(1,t) = 0 and "
-            f"u(x,0) = {values['amplitude']}*sin({values['mode']}*pi*x)."
+            f"u(x,0) = {initial}. Return an exact expression in x and t."
         )
 
     def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
@@ -85,9 +102,10 @@ class HeatEquationWordProblemGenerator(HeatEquationGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
+        initial = sp.sstr(_heat_initial(values["terms"]))
         return (
             "A thin rod of length 1 has both ends held at zero temperature. "
-            f"Its initial profile is u(x,0) = {values['amplitude']}*"
-            f"sin({values['mode']}*pi*x), and heat diffuses with coefficient "
-            f"{values['diffusivity']}. Find u(x,t)."
+            f"Its initial profile is u(x,0) = {initial}, and heat diffuses with "
+            f"coefficient {values['diffusivity']}. Find an exact expression for "
+            "u(x,t) in terms of x and t."
         )

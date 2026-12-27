@@ -103,5 +103,6 @@ class ZeroSumGameWordProblemGenerator(ZeroSumGameGenerator):
         return (
             "Two players choose one of two strategies. The row player's payoff "
             f"matrix is {matrix}; the column player's payoff is its negative. "
-            "Find the saddle-point strategies and value as JSON."
+            "Find the saddle-point strategies and value. Return a JSON object "
+            "with keys value, row, and column; row and column are 0-based indices."
         )

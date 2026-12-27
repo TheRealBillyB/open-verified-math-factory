@@ -70,7 +70,7 @@ class ControllabilityGenerator:
         return (
             f"For x_(k+1) = A x_k + B u_k with A = {values['A']} and "
             f"B = {values['B']}, determine whether the system is controllable. "
-            "Return a JSON object with controllable (true/false) and rank."
+            "Return a JSON object with keys controllable (true/false) and rank."
         )
 
     def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
@@ -102,7 +102,7 @@ class ControllabilityWordProblemGenerator(ControllabilityGenerator):
             "A discrete-time control system has state matrix "
             f"A = {values['A']} and input vector B = {values['B']}. "
             "Can an input sequence steer any initial state to any target? "
-            "Return JSON with controllable and the controllability rank."
+            "Return a JSON object with keys controllable (true/false) and rank."
         )
 
 
@@ -154,10 +154,12 @@ class BayesianPosteriorGenerator:
     def _render(self, spec: dict[str, Any]) -> str:
         prior = spec["inputs"]["prior_weights"]
         likelihood = spec["inputs"]["relative_likelihoods"]
+        count = len(prior)
         return (
-            f"Three hypotheses have prior weights {prior}. The observation has "
+            f"{count} hypotheses have prior weights {prior}. The observation has "
             f"relative likelihoods {likelihood} under those hypotheses. "
-            "Return the posterior probabilities as a JSON list of exact rationals."
+            "Return the posterior probabilities as a JSON list of exact rationals "
+            "in the same order as the hypotheses."
         )
 
     def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
@@ -186,19 +188,90 @@ class BayesianPosteriorWordProblemGenerator(BayesianPosteriorGenerator):
     def _render(self, spec: dict[str, Any]) -> str:
         prior = spec["inputs"]["prior_weights"]
         likelihood = spec["inputs"]["relative_likelihoods"]
+        count = len(prior)
         return (
-            "A medical test has several possible underlying conditions. "
+            f"A medical test has {count} possible underlying conditions. "
             f"Prior weights are {prior}, and the observed result has relative "
-            f"likelihoods {likelihood}. Find the posterior probability of each "
-            "condition as a JSON list."
+            f"likelihoods {likelihood}. Return the posterior probabilities as a "
+            f"JSON list of {count} exact rationals in the listed condition order."
         )
+
+
+def _fourier_function(terms: list[dict[str, Any]]) -> sp.Expr:
+    x = sp.Symbol("x")
+    expression: sp.Expr = sp.Integer(0)
+    for term in terms:
+        coefficient = int(term["coefficient"])
+        if term["kind"] == "power":
+            expression += coefficient * x ** int(term["exponent"])
+        elif term["kind"] == "cos":
+            expression += coefficient * sp.cos(int(term["mode"]) * x)
+        elif term["kind"] == "sin":
+            expression += coefficient * sp.sin(int(term["mode"]) * x)
+        else:
+            raise ValueError(f"unsupported Fourier term kind: {term['kind']}")
+    return expression
+
+
+def _power_fourier_contribution(
+    exponent: int,
+) -> tuple[sp.Expr, sp.Expr, sp.Expr]:
+    """Exact (-pi, pi) Fourier moments for one monomial."""
+
+    a0 = sp.pi**exponent / (exponent + 1) if exponent % 2 == 0 else sp.Integer(0)
+    if exponent % 2 == 0:
+        cosine_moment = sp.Integer(0)
+        for degree in range(2, exponent + 1, 2):
+            previous = cosine_moment
+            # I_n = -2*n*pi^(n-1) - n*(n-1)*I_(n-2), with I_0 = 0.
+            cosine_moment = -2 * degree * sp.pi ** (degree - 1)
+            if degree > 2:
+                cosine_moment -= degree * (degree - 1) * previous
+        a1 = cosine_moment / sp.pi
+        b1 = sp.Integer(0)
+    else:
+        sine_moment = 2 * sp.pi
+        for degree in range(3, exponent + 1, 2):
+            previous = sine_moment
+            # K_n = 2*pi^n - n*(n-1)*K_(n-2), with K_1 = 2*pi.
+            sine_moment = 2 * sp.pi**degree - degree * (degree - 1) * previous
+        a1 = sp.Integer(0)
+        b1 = sine_moment / sp.pi
+    return a0, a1, b1
+
+
+def _exact_fourier_coefficients(
+    terms: list[dict[str, Any]],
+) -> tuple[sp.Expr, sp.Expr, sp.Expr]:
+    totals = [sp.Integer(0), sp.Integer(0), sp.Integer(0)]
+    for term in terms:
+        coefficient = int(term["coefficient"])
+        if term["kind"] == "power":
+            contribution = _power_fourier_contribution(int(term["exponent"]))
+        elif term["kind"] == "cos":
+            mode = int(term["mode"])
+            contribution = (
+                sp.Integer(0),
+                sp.Integer(int(mode == 1)),
+                sp.Integer(0),
+            )
+        else:
+            mode = int(term["mode"])
+            contribution = (
+                sp.Integer(0),
+                sp.Integer(0),
+                sp.Integer(int(mode == 1)),
+            )
+        for index in range(3):
+            totals[index] += coefficient * contribution[index]
+    return totals[0], totals[1], totals[2]
 
 
 @register_generator
 class FourierLinearGenerator:
     generator_id = "msc26_42_fourier_linear_v1"
     verifier_id = "msc26_42_fourier_linear_verifier_v1"
-    msc_codes = ("26A33", "42A16")
+    msc_codes = ("26A42", "42A16")
     msc_primary = "42"
     branch_name = "calculus_fourier_bridge"
     difficulty_range = (1, 10)
@@ -211,33 +284,63 @@ class FourierLinearGenerator:
         rng: random.Random,
         difficulty: int,
     ) -> tuple[dict[str, Any], str, tuple[str, ...], str]:
-        a = rng.randint(-5, 5)
-        b = rng.randint(-5, 5)
+        degree = min(1 + (difficulty - 1) // 3, 4)
+        bound = 2 + difficulty // 2
+        coefficients = [rng.randint(-bound, bound) for _ in range(degree)]
+        leading = 0
+        while leading == 0:
+            leading = rng.randint(-bound, bound)
+        coefficients.append(leading)
+        terms: list[dict[str, Any]] = [
+            {"kind": "power", "exponent": exponent, "coefficient": coefficient}
+            for exponent, coefficient in enumerate(coefficients)
+            if coefficient
+        ]
+        trig_count = 0 if difficulty < 7 else 1 + int(difficulty >= 10)
+        for index in range(trig_count):
+            kind = "cos" if (index + difficulty) % 2 == 0 else "sin"
+            terms.append(
+                {
+                    "kind": kind,
+                    "mode": rng.randint(1, 1 + difficulty // 5),
+                    "coefficient": rng.choice(
+                        [value for value in range(-bound, bound + 1) if value]
+                    ),
+                }
+            )
+        function = _fourier_function(terms)
+        integrals = _exact_fourier_coefficients(terms)
+        answer_values = {
+            key: sp.sstr(sp.simplify(value))
+            for key, value in zip(("a0", "a1", "b1"), integrals, strict=True)
+        }
         spec = {
             "spec_version": 1,
-            "task_type": "fourier_linear",
-            "inputs": {"a": a, "b": b, "interval": ["-pi", "pi"]},
+            "task_type": "fourier_series",
+            "inputs": {
+                "terms": terms,
+                "interval": ["-pi", "pi"],
+                "convention": "a0 + a1*cos(x) + b1*sin(x)",
+            },
             "answer_schema": {
                 "kind": "json_object",
                 "fields": ["a0", "a1", "b1"],
-                "elements": "exact_rational",
+                "elements": "exact_constant",
             },
         }
-        answer = json.dumps(
-            {"a0": str(a), "a1": "0", "b1": str(2 * b)},
-            sort_keys=True,
-            separators=(",", ":"),
+        answer = json.dumps(answer_values, sort_keys=True, separators=(",", ":"))
+        structure_key = (
+            f"fourier_series:function={canonical_sympy_structure(function)}:terms={terms}"
         )
-        structure_key = f"fourier_linear:a={a}:b={b}"
         return spec, answer, (), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
-        a = spec["inputs"]["a"]
-        b = spec["inputs"]["b"]
+        expression = sp.sstr(_fourier_function(spec["inputs"]["terms"]))
         return (
-            f"For f(x) = {a} + ({b})*x on [-pi, pi], find the Fourier "
-            "coefficients a0, a1, and b1, where the series is "
-            "a0 + a1*cos(x) + b1*sin(x). Return JSON."
+            f"For f(x) = {expression} on [-pi, pi], find the Fourier "
+            "coefficients a0, a1, and b1 using the convention "
+            "f(x) ~ a0 + a1*cos(x) + b1*sin(x). Return a JSON object with "
+            "keys a0, a1, b1 and exact constant values."
         )
 
     def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
@@ -264,10 +367,10 @@ class FourierLinearWordProblemGenerator(FourierLinearGenerator):
     framing_type = "word_problem"
 
     def _render(self, spec: dict[str, Any]) -> str:
-        a = spec["inputs"]["a"]
-        b = spec["inputs"]["b"]
+        expression = sp.sstr(_fourier_function(spec["inputs"]["terms"]))
         return (
-            "A periodic signal is linear on [-pi, pi], with f(x) = "
-            f"{a} + ({b})*x. Find its constant term, first cosine coefficient, "
-            "and first sine coefficient as JSON."
+            "A periodic signal on [-pi, pi] is "
+            f"f(x) = {expression}. Using the series convention "
+            "a0 + a1*cos(x) + b1*sin(x), return a JSON object with keys "
+            "a0, a1, b1 and exact constant values."
         )
