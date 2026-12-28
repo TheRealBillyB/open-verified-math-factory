@@ -1,7 +1,8 @@
 # Wave 2 — Batch 2
 
-**Status:** Implemented and locally committed; awaiting independent review before
-Wave 2 Batch 3.
+**Status:** Implemented and reviewed; the independent-audit follow-up fixes are
+included in Wave 2 Batch 3. See [WAVE2_BATCH3.md](WAVE2_BATCH3.md) for the
+quantum-column, prompt-polish, and new-framing details.
 
 ## Scope
 

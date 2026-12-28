@@ -59,11 +59,13 @@ class QuantumMeasurementVerifier(SpecVerifierBase):
         size = len(state)
         norm_squared = sum(value * value for value in state)
         expected_probabilities = []
-        for index, vector in enumerate(basis):
+        for index in range(size):
+            vector = [basis[row][index] for row in range(size)]
             norm = sum(value * value for value in vector)
             if norm != 1:
                 raise CandidateParseError("basis vectors must be normalized")
-            for other in basis[index + 1 :]:
+            for other_index in range(index + 1, size):
+                other = [basis[row][other_index] for row in range(size)]
                 if sum(a * b for a, b in zip(vector, other, strict=True)) != 0:
                     raise CandidateParseError("basis vectors must be orthogonal")
             hv = [
@@ -126,10 +128,10 @@ class QuantumMeasurementVerifier(SpecVerifierBase):
         if not isinstance(raw_basis, list) or len(raw_basis) != size:
             raise CandidateParseError("basis must have one vector per dimension")
         basis = []
-        for vector in raw_basis:
-            if not isinstance(vector, list) or len(vector) != size:
-                raise CandidateParseError("basis vectors must have full dimension")
-            basis.append([_matrix_value(value) for value in vector])
+        for row in raw_basis:
+            if not isinstance(row, list) or len(row) != size:
+                raise CandidateParseError("basis must be a square matrix")
+            basis.append([_matrix_value(value) for value in row])
         if (
             not isinstance(state, list)
             or len(state) != size

@@ -156,6 +156,12 @@ def load_builtin_plugins() -> None:
         "mathfactory.verifiers.quantum_theory",
         "mathfactory.verifiers.relativity",
         "mathfactory.verifiers.bridges_wave2_batch2",
+        "mathfactory.verifiers.combinatorics_counting",
+        "mathfactory.verifiers.mathematical_biology",
+        "mathfactory.verifiers.polynomial_rings",
+        "mathfactory.verifiers.simplicial_topology",
+        "mathfactory.verifiers.linear_codes",
+        "mathfactory.verifiers.framing_variants",
         "mathfactory.generators.linear_algebra",
         "mathfactory.generators.combinatorics",
         "mathfactory.generators.calculus",
@@ -206,6 +212,12 @@ def load_builtin_plugins() -> None:
         "mathfactory.generators.quantum_theory",
         "mathfactory.generators.relativity",
         "mathfactory.generators.bridges_wave2_batch2",
+        "mathfactory.generators.combinatorics_counting",
+        "mathfactory.generators.mathematical_biology",
+        "mathfactory.generators.polynomial_rings",
+        "mathfactory.generators.simplicial_topology",
+        "mathfactory.generators.linear_codes",
+        "mathfactory.generators.framing_variants",
     ):
         importlib.import_module(module_name)
     _BUILTINS_LOADED = True

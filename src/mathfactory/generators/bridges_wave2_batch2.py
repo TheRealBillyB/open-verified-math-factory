@@ -70,12 +70,12 @@ class QuantumMeasurementGenerator(L2SpecGenerator):
         state = [rng.randint(-bound, bound) for _ in range(size)]
         if not any(state):
             state[rng.randrange(size)] = 1
-        basis = [[q[row, column] for row in range(size)] for column in range(size)]
+        basis = [[q[row, column] for column in range(size)] for row in range(size)]
         norm_squared = sum(value * value for value in state)
         probabilities = []
-        for vector in basis:
+        for column in range(size):
             projection = sum(
-                Fraction(vector[index].p, vector[index].q) * state[index] for index in range(size)
+                Fraction(q[row, column].p, q[row, column].q) * state[row] for row in range(size)
             )
             probabilities.append(projection * projection / norm_squared)
         expectation = sum(
@@ -91,8 +91,7 @@ class QuantumMeasurementGenerator(L2SpecGenerator):
                     for row in hamiltonian.tolist()
                 ],
                 "basis": [
-                    [fraction_text(Fraction(value.p, value.q)) for value in vector]
-                    for vector in basis
+                    [fraction_text(Fraction(value.p, value.q)) for value in row] for row in basis
                 ],
                 "state": state,
             },

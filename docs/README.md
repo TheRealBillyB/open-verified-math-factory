@@ -1,7 +1,7 @@
 # Open Verified Math Dataset (`MathDataset`)
 
-**Status:** Wave 1 complete; Wave 2 Batch 1 reviewed; Wave 2 Batch 2 implemented and pending external review.
-**Last Updated:** 2026-12-27
+**Status:** Wave 1 complete; Wave 2 Batches 1–2 reviewed; Wave 2 Batch 3 implemented and pending external review.
+**Last Updated:** 2026-12-28
 **Target Platform:** Hugging Face Datasets (Parquet + bundled deterministic verifier suite)
 
 ## 1. Vision
@@ -31,6 +31,7 @@ The pipeline is explicitly designed to run cheaply on a single consumer workstat
 - **[WAVE1_BATCH3.md](WAVE1_BATCH3.md)** — Implemented Wave 1 Batch 3 families, bridges, verification levels, and smoke results.
 - **[WAVE2_BATCH1.md](WAVE2_BATCH1.md)** — Wave 2 Batch 1 specialized families, bridges, and smoke results.
 - **[WAVE2_BATCH2.md](WAVE2_BATCH2.md)** — Wave 2 Batch 2 mathematical-physics/algebra families, bridges, and smoke results.
+- **[WAVE2_BATCH3.md](WAVE2_BATCH3.md)** — Wave 2 Batch 3 final broad-coverage family, deep siblings, inverse/error-detection framings, and smoke results.
 - **[PHASE0_STATUS.md](PHASE0_STATUS.md)** — Implemented baseline, verification results, and limitations to resolve before scale.
 - **[DEVELOPMENT.md](DEVELOPMENT.md)** — Local setup, commands, quality gates, and generated-file policy.
 - **[DATASET_CARD.md](DATASET_CARD.md)** — Draft publication documentation; statistics and license remain pending.

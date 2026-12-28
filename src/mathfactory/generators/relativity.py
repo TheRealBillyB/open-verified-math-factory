@@ -125,11 +125,19 @@ class LorentzBoostGenerator(L2SpecGenerator):
         r, s = values["velocity"]
         dt, dx = values["event"]
         count = values["boost_count"]
+        boost_descriptions = [
+            f"beta = {p}/{q}" if index % 2 == 0 else f"v = {r}/{s}" for index in range(count)
+        ]
+        boost_text = ", then ".join(boost_descriptions)
+        if count == 1:
+            boost_clause = f"apply 1 collinear Lorentz boost along +x: {boost_text}"
+        else:
+            boost_clause = (
+                f"apply {count} successive collinear Lorentz boosts along +x: {boost_text}"
+            )
         return (
-            "In units c = 1, apply "
-            f"{count} successive collinear Lorentz boosts along +x. The first "
-            f"has velocity beta = {p}/{q}, the second v = {r}/{s}, and the "
-            "third (if present) repeats beta. The initial event has "
+            "In units c = 1, "
+            f"{boost_clause}. The initial event has "
             f"(dt, dx) = ({dt}, {dx}). Use gamma = 1/sqrt(1-beta**2) for the "
             "first boost, dt' = gamma*(dt-beta*dx), dx' = gamma*(dx-beta*dt), "
             "and invariant = dt**2-dx**2 for the original event. Return a JSON "
@@ -150,13 +158,22 @@ class LorentzBoostWordProblemGenerator(LorentzBoostGenerator):
         r, s = values["velocity"]
         dt, dx = values["event"]
         count = values["boost_count"]
+        boost_descriptions = [
+            f"beta = {p}/{q}" if index % 2 == 0 else f"v = {r}/{s}" for index in range(count)
+        ]
+        boost_text = ", then ".join(boost_descriptions)
+        if count == 1:
+            boost_clause = f"undergoes 1 collinear Lorentz boost along +x: {boost_text}"
+        else:
+            boost_clause = (
+                f"undergoes {count} successive collinear Lorentz boosts along +x: {boost_text}"
+            )
         return (
             "A dimensionless relativistic event with coordinate differences "
-            f"(dt, dx) = ({dt}, {dx}) undergoes {count} successive boosts "
-            f"along +x: beta = {p}/{q}, then v = {r}/{s}, then beta again if "
-            "a third boost is present. Using c = 1, find gamma for beta, the "
-            "final boosted coordinate differences, the original invariant "
-            "interval, and the total relativistic velocity sum. Return JSON "
-            "with keys gamma, boosted_dt, boosted_dx, invariant, and "
-            "added_velocity, all exact rationals."
+            f"(dt, dx) = ({dt}, {dx}) {boost_clause}. "
+            "Using c = 1, find gamma for beta, the final boosted coordinate "
+            "differences, the original invariant interval, and the total "
+            "relativistic velocity sum. Return JSON with keys gamma, "
+            "boosted_dt, boosted_dx, invariant, and added_velocity, all exact "
+            "rationals."
         )

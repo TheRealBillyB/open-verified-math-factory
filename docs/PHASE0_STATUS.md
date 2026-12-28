@@ -1,8 +1,8 @@
 # Phase 0 Status
 
-**Date:** 2026-12-27
-**Status:** Phase 0 and Wave 1 complete; Wave 2 Batch 1 reviewed; Wave 2 Batch 2
-implemented and pending external review.
+**Date:** 2026-12-28
+**Status:** Phase 0 and Wave 1 complete; Wave 2 Batches 1–2 reviewed; Wave 2
+Batch 3 implemented and pending external review.
 
 ## Implemented
 
@@ -66,8 +66,8 @@ implemented and pending external review.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 985 tests pass.
-- `mathfactory selftest --samples 1000`: all 120 registered generator variants
+- pytest: 1097 tests pass.
+- `mathfactory selftest --samples 1000`: all 138 registered generator variants
   pass generated-answer, incorrect-candidate, and invalid-step checks.
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
 - Split assignment is stable across different master seeds, and combined shard
@@ -90,8 +90,8 @@ implemented and pending external review.
    implemented and equivalent at 1M candidates, but larger runs still need
    memory, commit-latency, and recovery validation on the target workstation.
 2. **Coverage is still shallow relative to full MSC2020.** Wave 1 and Wave 2
-    Batches 1–2 now provide 60 structure families (120 framings), covering
-    approximately 50 top-level branches.
+    Batches 1–3 now provide 65 structure families (138 framings), covering 49
+    primary top-level branches.
 3. **Difficulty values are generator-assigned, not calibrated** against a baseline
    model or human review.
 4. **Only L2/L3 symbolic verification is implemented.** L1 numeric and L4 formal
@@ -105,16 +105,23 @@ implemented and pending external review.
    duplicates.
 8. **No license has been selected and no dataset has been published.**
 
+## Wave 2 Batch 3
+
+Wave 2 Batch 3 is implemented and pending external review. See
+[WAVE2_BATCH3.md](WAVE2_BATCH3.md) for Mathematical Biology (`92`), four
+high-capacity sibling families, four inverse framings, four error-detection
+framings, Batch 2 review fixes, and SQLite smoke results.
+
 ## Wave 2 Batch 2
 
-Wave 2 Batch 2 is implemented and pending external review. See
-[WAVE2_BATCH2.md](WAVE2_BATCH2.md) for the next 10 specialized
-mathematical-physics/algebra branches, 3 bridges, review fixes, and SQLite
-smoke results.
+Wave 2 Batch 2 is implemented and reviewed, with its audit follow-up fixes
+included in Batch 3. See [WAVE2_BATCH2.md](WAVE2_BATCH2.md) for the 10
+specialized mathematical-physics/algebra branches, 3 bridges, and SQLite smoke
+results.
 
 ## Wave 2 Batch 1
 
-Wave 2 Batch 1 is implemented and pending external review. See
+Wave 2 Batch 1 is implemented and reviewed. See
 [WAVE2_BATCH1.md](WAVE2_BATCH1.md) for the first 10 specialized top-level
 families, 3 bridges (including the first 3-way bridge), verification levels,
 and SQLite smoke results.
@@ -148,6 +155,6 @@ sink and its 1M benchmark are documented in
 
 ## Next Engineering Step
 
-Pause for external review of Wave 2 Batch 2. After review, run a 10M-candidate
-memory/recovery benchmark before the first large release, then continue with
-Wave 2 Batch 3 breadth and depth.
+Pause for external review of Wave 2 Batch 3. After review, run a 10M-candidate
+memory/recovery benchmark before the first large release, then complete the L3
+verified-step pass.

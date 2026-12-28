@@ -9,6 +9,10 @@ from ..registry import register_generator
 from .wave2_common import L2SpecGenerator
 
 
+def _sequence_term(shift: int) -> str:
+    return "u(t)" if shift == 0 else f"u(t+{shift})"
+
+
 @register_generator
 class LinearRecurrenceClosedFormGenerator(L2SpecGenerator):
     generator_id = "msc39_linear_recurrence_closed_form_v1"
@@ -69,7 +73,7 @@ class LinearRecurrenceClosedFormGenerator(L2SpecGenerator):
         values = spec["inputs"]
         order = values["order"]
         terms = " + ".join(
-            f"({coefficient})*u(t+{order - index - 1})"
+            f"({coefficient})*{_sequence_term(order - index - 1)}"
             for index, coefficient in enumerate(values["recurrence"])
         )
         return (
@@ -89,7 +93,7 @@ class LinearRecurrenceClosedFormWordProblemGenerator(LinearRecurrenceClosedFormG
         values = spec["inputs"]
         order = values["order"]
         terms = " + ".join(
-            f"({coefficient})*u(t+{order - index - 1})"
+            f"({coefficient})*{_sequence_term(order - index - 1)}"
             for index, coefficient in enumerate(values["recurrence"])
         )
         return (

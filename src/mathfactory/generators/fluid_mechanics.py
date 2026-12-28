@@ -6,7 +6,7 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
-from .wave2_common import L2SpecGenerator
+from .wave2_common import L2SpecGenerator, polynomial_text
 
 
 @register_generator
@@ -62,10 +62,13 @@ class ChannelFlowProfileGenerator(L2SpecGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
+        rhs = polynomial_text(
+            [values["gradient"], values["gradient_slope"]],
+            "y",
+        )
         return (
             "A dimensionless laminar channel flow satisfies "
-            f"{values['viscosity']}*u''(y) = {values['gradient']} + "
-            f"({values['gradient_slope']})*y on "
+            f"{values['viscosity']}*u''(y) = {rhs} on "
             f"0 < y < {values['height']}, with no slip u(0) = 0 and "
             f"u({values['height']}) = {values['top_velocity']}. "
             "Return the exact velocity profile u(y) as an expression in y."
@@ -79,11 +82,14 @@ class ChannelFlowProfileWordProblemGenerator(ChannelFlowProfileGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
+        rhs = polynomial_text(
+            [values["gradient"], values["gradient_slope"]],
+            "y",
+        )
         return (
             "A dimensionless viscous fluid flows between plates at y = 0 and "
             f"y = {values['height']}. The steady momentum equation is "
-            f"{values['viscosity']}*u''(y) = {values['gradient']} + "
-            f"({values['gradient_slope']})*y, with "
+            f"{values['viscosity']}*u''(y) = {rhs}, with "
             f"u(0) = 0 and u({values['height']}) = "
             f"{values['top_velocity']}. Find the exact velocity profile u(y) "
             "as an expression in y."

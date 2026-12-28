@@ -72,7 +72,7 @@ results.
 
 - [ ] **Broad MSC2020 coverage:** Target **~50–55** of the 60 problem-solving top-level MSC2020 classes (excluding meta classes `00`, `01`, `97`), expanding into specialized areas such as Category Theory (`18`), Algebraic Geometry (`14`), Functional Analysis (`46`), Operator Theory (`47`), Calculus of Variations (`49`), Dynamical Systems & Ergodic Theory (`37`), Special Functions (`33`), Integral Equations (`45`), and Mathematical Physics.
 - [ ] **Multi-family depth (solving diminishing returns):** Grow each major branch from 1 initial family to **5–10+ distinct problem families** (targeting **150–250+ families** total), so volume comes from real mathematical breadth rather than repeating one template.
-- [ ] **Richer task framings per structure:** Add `inverse` ("given the output, recover the missing parameter/constraint") and `error_detection` ("identify the invalid step in a flawed derivation") alongside `symbolic` and `word_problem` (within the 3–5 per-structure framing cap).
+- [x] **Richer task framings per structure:** Add `inverse` ("given the output, recover the missing parameter/constraint") and `error_detection` ("identify the invalid step in a flawed derivation") alongside `symbolic` and `word_problem` (within the 3–5 per-structure framing cap). First four inverse and four error-detection framings are implemented in [WAVE2_BATCH3.md](WAVE2_BATCH3.md).
 - [ ] **Formal proofs:** Add `L4_FORMAL_PROOF` (Lean 4) generators/checkers for proof-centric and abstract branches where symbolic CAS alone isn't enough (abstract algebra, real analysis, topology, logic, category/operator theory).
 - [ ] **Cross-Branch Bridges:** Scale to **30–50+ cross-branch bridge families**, including 3-way compositions across algebra, analysis, geometry/topology, probability, and discrete math.
 - [ ] **Saturation-guided depth passes:** Run generation passes per branch using SQLite novelty tracking, stopping each generator automatically once its novelty yield flattens.
@@ -82,10 +82,15 @@ See [WAVE2_BATCH1.md](WAVE2_BATCH1.md) for the first 10 specialized MSC2020
 top-level families, 3 cross-branch bridges (including the first 3-way bridge),
 depth design, verification, and SQLite smoke results.
 
-### Wave 2 Batch 2 (Implemented; Pending External Review)
+### Wave 2 Batch 2 (Implemented; Reviewed)
 See [WAVE2_BATCH2.md](WAVE2_BATCH2.md) for the next 10 specialized
 mathematical-physics/algebra branches, 3 bridges, review fixes, and SQLite
 smoke results.
+
+### Wave 2 Batch 3 (Implemented; Pending External Review)
+See [WAVE2_BATCH3.md](WAVE2_BATCH3.md) for Mathematical Biology (`92`), the
+four high-capacity `05`/`16`/`55`/`94` sibling families, four inverse framings,
+four error-detection framings, Batch 2 review fixes, and SQLite smoke results.
 
 ---
 

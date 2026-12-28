@@ -7,7 +7,26 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
-from .wave2_common import L2SpecGenerator
+from .wave2_common import L2SpecGenerator, join_signed_terms
+
+
+def _component_text(terms: list[list[int]]) -> str:
+    rendered = []
+    for coefficient, powers in terms:
+        factors = []
+        for variable, power in zip(("x", "y", "z"), powers, strict=True):
+            if power == 1:
+                factors.append(variable)
+            elif power > 1:
+                factors.append(f"{variable}**{power}")
+        if not factors:
+            body = str(abs(coefficient))
+        else:
+            body = "*".join(factors)
+            if abs(coefficient) != 1:
+                body = f"{abs(coefficient)}*{body}"
+        rendered.append(body if coefficient > 0 else f"-{body}")
+    return join_signed_terms(rendered)
 
 
 def _component_terms(
@@ -97,14 +116,16 @@ class VectorFieldDivCurlGenerator(L2SpecGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         components = spec["inputs"]["components"]
+        p_text = _component_text(components[0])
+        q_text = _component_text(components[1])
+        r_text = _component_text(components[2])
         return (
             "A static vector field in Cartesian coordinates has components "
-            f"F = (P, Q, R) defined by the monomial term lists {components}, "
-            "where each term is [coefficient, [x_power, y_power, z_power]]. "
-            "Compute div(F) = P_x + Q_y + R_z and curl(F) = (R_y - Q_z, "
-            "P_z - R_x, Q_x - P_y). Return a JSON object with keys divergence "
-            "(an exact expression in x, y, z) and curl (a list of three exact "
-            "expressions in component order)."
+            f"P(x,y,z) = {p_text}, Q(x,y,z) = {q_text}, and "
+            f"R(x,y,z) = {r_text}. Compute div(F) = P_x + Q_y + R_z and "
+            "curl(F) = (R_y - Q_z, P_z - R_x, Q_x - P_y). Return a JSON "
+            "object with keys divergence (an exact expression in x, y, z) and "
+            "curl (a list of three exact expressions in component order)."
         )
 
 
@@ -115,11 +136,14 @@ class VectorFieldDivCurlWordProblemGenerator(VectorFieldDivCurlGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         components = spec["inputs"]["components"]
+        p_text = _component_text(components[0])
+        q_text = _component_text(components[1])
+        r_text = _component_text(components[2])
         return (
-            "A dimensionless static electromagnetic field has component "
-            f"monomial terms {components}, ordered as [coefficient, "
-            "[x_power, y_power, z_power]] for P, Q, R. Using the standard "
-            "right-handed x, y, z convention, compute its divergence and curl. "
-            "Return JSON with keys divergence (exact expression in x, y, z) "
-            "and curl (three exact expressions in component order)."
+            "A dimensionless static electromagnetic field has components "
+            f"P(x,y,z) = {p_text}, Q(x,y,z) = {q_text}, and "
+            f"R(x,y,z) = {r_text}. Using the standard right-handed x, y, z "
+            "convention, compute its divergence and curl. Return JSON with "
+            "keys divergence (exact expression in x, y, z) and curl (three "
+            "exact expressions in component order)."
         )
