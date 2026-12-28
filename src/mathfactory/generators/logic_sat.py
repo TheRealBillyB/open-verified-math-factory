@@ -29,13 +29,18 @@ class LogicSatGenerator:
         clause_count = variable_count + difficulty
         planted = {f"x{index}": bool(rng.getrandbits(1)) for index in range(variable_count)}
         clauses: list[list[list[int | bool]]] = []
-        for _ in range(clause_count):
+        seen_clauses: set[tuple[tuple[int, bool], ...]] = set()
+        while len(clauses) < clause_count:
             variables = rng.sample(range(variable_count), k=min(3, variable_count))
             clause: list[list[int | bool]] = []
             for variable in variables:
                 clause.append([variable, bool(rng.getrandbits(1))])
             if not any(planted[f"x{variable}"] == polarity for variable, polarity in clause):
                 clause[0][1] = not clause[0][1]
+            clause_key = tuple(sorted((variable, polarity) for variable, polarity in clause))
+            if clause_key in seen_clauses:
+                continue
+            seen_clauses.add(clause_key)
             clauses.append(clause)
         spec = {
             "spec_version": 1,

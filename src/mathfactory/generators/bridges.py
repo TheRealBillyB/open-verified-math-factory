@@ -333,6 +333,8 @@ class QuadraticConstraintWordProblemGenerator(QuadraticConstraintGenerator):
             "Find the point on the line "
             f"{constraint} = {values['e']} "
             f"closest to ({values['a']}, {values['b']}). Use "
-            "L = f + lambda*(c*x + d*y - e). Return the point, "
-            "Lagrange multiplier, and squared distance as JSON."
+            "L = f + lambda*(c*x + d*y - e). Return a JSON object with keys x, y, "
+            "lambda, and objective, where (x, y) is the closest point, lambda is "
+            "the Lagrange multiplier, and objective is the squared distance; all "
+            "four values are exact rationals."
         )

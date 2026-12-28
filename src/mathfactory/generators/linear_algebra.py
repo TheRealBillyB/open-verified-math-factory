@@ -110,7 +110,9 @@ class LinearSystemWordProblemGenerator(LinearSystemGenerator):
         return (
             f"A mixing process has {size} unknown quantities x. Its balance "
             f"equations are A x = b with A = {matrix_a} and b = {vector_b}. "
-            "Determine the exact rational vector x."
+            "Determine the exact rational vector x. Return x as a JSON column matrix "
+            f"with {size} rows and 1 column, of the form "
+            "[[x1], [x2], ...], with no additional keys."
         )
 
 

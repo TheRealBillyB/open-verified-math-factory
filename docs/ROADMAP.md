@@ -41,7 +41,7 @@ See [WAVE1_BATCH1.md](WAVE1_BATCH1.md) for the 6 foundational families, 3 bridge
 See [WAVE1_BATCH2.md](WAVE1_BATCH2.md) for the next 6 foundational families, 3
 bridges, verification levels, and smoke results.
 
-### Batch 3 (Implemented; Pending External Review)
+### Batch 3 (Implemented; Wave 1 Complete)
 See [WAVE1_BATCH3.md](WAVE1_BATCH3.md) for the remaining 10 foundational
 families, 3 bridges, difficulty-depth design, verification levels, and smoke
 results.
@@ -77,6 +77,11 @@ results.
 - [ ] **Cross-Branch Bridges:** Scale to **30–50+ cross-branch bridge families**, including 3-way compositions across algebra, analysis, geometry/topology, probability, and discrete math.
 - [ ] **Saturation-guided depth passes:** Run generation passes per branch using SQLite novelty tracking, stopping each generator automatically once its novelty yield flattens.
 
+### Wave 2 Batch 1 (Implemented; Pending External Review)
+See [WAVE2_BATCH1.md](WAVE2_BATCH1.md) for the first 10 specialized MSC2020
+top-level families, 3 cross-branch bridges (including the first 3-way bridge),
+depth design, verification, and SQLite smoke results.
+
 ---
 
 ## Wave 3: Tier 2 Natural-Language & CoT Enrichment
@@ -85,6 +90,13 @@ results.
 - [ ] Set up local open-weight model pipeline (7B–14B quantized on the 16 GB AMD GPU via `llama.cpp` Vulkan/ROCm) for bulk reframing & explanation generation.
 - [ ] Enforce mandatory Tier 1 re-verification on every LLM-generated rewrite (final answer + intermediate equations/checkpoints); discard any failed trace.
 - [ ] Optionally use a stronger open-weight frontier model selectively on the hardest difficulty tiers (`8`–`10`) where smaller local models cannot produce valid derivations.
+
+### Wave 3B: Programmatic Multimodal Visual Track (Textbook Diagrams from `problem_spec`)
+**Goal:** Produce a companion multimodal math dataset (SVG/PNG figures + concise prompts) rendered deterministically from `problem_spec` at \$0 marginal CPU cost—avoiding diffusion-model label/geometry hallucinations while keeping 100% exact verification.
+
+- [ ] Add deterministic diagram renderers (`matplotlib`, `svgwrite`, `NetworkX`, `Pillow`) for visually grounded families: coordinate geometry & convex hulls (`51`, `52`), graphs & random walks (`05+60`), LP feasible regions (`90`), number-line topology/measure/step-densities (`28`, `54`, `28+60`), divisor Hasse diagrams (`06`), and curves/wave modes/3D surfaces (`26`, `35`, `42`, `53`).
+- [ ] Support both **illustrated** framings (text + matching diagram) and **diagram-required (`visual`)** framings (where coordinates, edge sets, or intervals live only in the rendered figure), graded by the exact same `problem_spec` verifier.
+- [ ] Export as a dedicated Hugging Face `multimodal` configuration/subset so text-only trainers stay lightweight while vision-language model trainers get clean, zero-leakage multimodal math data.
 
 ---
 

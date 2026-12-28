@@ -1,7 +1,6 @@
 # Wave 1 — Batch 3
 
-**Status:** Implemented with post-review fixes; awaiting external review before
-any further wave or batch.
+**Status:** Wave 1 complete; retained for review history.
 
 ## Scope
 

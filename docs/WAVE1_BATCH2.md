@@ -1,6 +1,6 @@
 # Wave 1 — Batch 2
 
-**Status:** Implemented, audited, and locally committed; Batch 3 is now pending external review.
+**Status:** Wave 1 complete; retained for review history.
 
 ## Scope
 

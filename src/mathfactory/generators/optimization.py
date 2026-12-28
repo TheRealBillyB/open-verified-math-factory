@@ -114,5 +114,7 @@ class LinearProgramWordProblemGenerator(LinearProgramGenerator):
             f"Resource limits give {values['a']}*x + {values['b']}*y <= {values['c']}, "
             "with x, y >= 0. "
             f"Each unit of A earns {values['p']} and each unit of B earns {values['q']}. "
-            "Find the optimal production plan and maximum profit as JSON."
+            "Find the optimal production plan and maximum profit. Return a JSON "
+            "object with keys x, y, and objective; x and y are the production "
+            "amounts and objective is the maximum profit, all exact rationals."
         )

@@ -1,8 +1,8 @@
 # Phase 0 Status
 
 **Date:** 2026-12-27
-**Status:** Phase 0 and pre-Wave-1 hardening complete; Wave 1 Batches 1–3
-implemented and Batch 3 is pending external review.
+**Status:** Phase 0 and Wave 1 complete; Wave 2 Batch 1 implemented and pending
+external review.
 
 ## Implemented
 
@@ -66,8 +66,8 @@ implemented and Batch 3 is pending external review.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 557 tests pass.
-- `mathfactory selftest --samples 1000`: all 68 registered generator variants
+- pytest: 769 tests pass.
+- `mathfactory selftest --samples 1000`: all 94 registered generator variants
   pass generated-answer, incorrect-candidate, and invalid-step checks.
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
 - Split assignment is stable across different master seeds, and combined shard
@@ -89,13 +89,14 @@ implemented and Batch 3 is pending external review.
 1. **SQLite is benchmarked at 1M, not yet at 10M–30M.** The persistent backend is
    implemented and equivalent at 1M candidates, but larger runs still need
    memory, commit-latency, and recovery validation on the target workstation.
-2. **Coverage is shallow relative to full MSC2020.** Wave 1 now has 34 structure families (68 framings), but many branches remain Wave 2
+2. **Coverage is shallow relative to full MSC2020.** Wave 1 and Wave 2 Batch 1 now provide 47 structure families (94 framings),
+    but many branches remain Wave 2
    work.
 3. **Difficulty values are generator-assigned, not calibrated** against a baseline
    model or human review.
 4. **Only L2/L3 symbolic verification is implemented.** L1 numeric and L4 formal
-   proof paths remain future work. The `z3-solver` dependency is reserved for a
-   future Z3 verifier; no current generator claims a Z3 check.
+   proof paths remain future work. Z3 is used for SAT and circuit-equivalence
+   verifiers.
 5. **Public-benchmark contamination checks are not implemented yet.**
 6. **Human quality inspection has not occurred.** Deterministic validity does
    not establish pedagogical quality or framing diversity.
@@ -103,6 +104,13 @@ implemented and Batch 3 is pending external review.
    generator needs structural-key review to avoid both false merges and missed
    duplicates.
 8. **No license has been selected and no dataset has been published.**
+
+## Wave 2 Batch 1
+
+Wave 2 Batch 1 is implemented and pending external review. See
+[WAVE2_BATCH1.md](WAVE2_BATCH1.md) for the first 10 specialized top-level
+families, 3 bridges (including the first 3-way bridge), verification levels,
+and SQLite smoke results.
 
 ## Wave 1 Batch 3
 
@@ -133,6 +141,6 @@ sink and its 1M benchmark are documented in
 
 ## Next Engineering Step
 
-Pause for external review of Wave 1 Batch 3. After review, run a 10M-candidate
+Pause for external review of Wave 2 Batch 1. After review, run a 10M-candidate
 memory/recovery benchmark before the first large release, then continue with
-Wave 2 depth and full-MSC2020 breadth.
+Wave 2 Batch 2 breadth and depth.

@@ -9,6 +9,12 @@ from ..models import RawProblem
 from ..registry import register_generator
 
 
+def _rhs_text(a: int, b: int) -> str:
+    if b == 0:
+        return f"{a}*y(t)"
+    return f"{a}*y(t) + ({b})"
+
+
 @register_generator
 class LinearOdeGenerator:
     generator_id = "msc34_linear_ode_v1"
@@ -46,7 +52,7 @@ class LinearOdeGenerator:
         b = spec["inputs"]["b"]
         y0 = spec["inputs"]["y0"]
         return (
-            f"Solve y'(t) = {a}*y(t) + ({b}) with y(0) = {y0}. "
+            f"Solve y'(t) = {_rhs_text(a, b)} with y(0) = {y0}. "
             "Return a closed-form expression in t."
         )
 
@@ -78,6 +84,7 @@ class LinearOdeWordProblemGenerator(LinearOdeGenerator):
         b = spec["inputs"]["b"]
         y0 = spec["inputs"]["y0"]
         return (
-            "A population y(t) grows according to y'(t) = "
-            f"{a}*y(t) + ({b}), starting at y(0) = {y0}. Find y(t)."
+            "A temperature deviation y(t) from equilibrium satisfies "
+            f"y'(t) = {_rhs_text(a, b)}, starting at y(0) = {y0}. "
+            "Find y(t)."
         )

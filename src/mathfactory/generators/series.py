@@ -16,6 +16,13 @@ def _harmonic(n: int) -> Fraction:
     return sum((Fraction(1, value) for value in range(1, n + 1)), Fraction(0))
 
 
+def _series_term_text(weights: list[int]) -> str:
+    n = sp.Symbol("n")
+    term = sp.together(sum(weight / (n + shift) for shift, weight in enumerate(weights)))
+    numerator, denominator = sp.fraction(term)
+    return f"({sp.sstr(sp.expand(numerator))})/({sp.sstr(denominator)})"
+
+
 def _normalized_weights(weights: list[int]) -> tuple[int, ...]:
     divisor = reduce(gcd, (abs(value) for value in weights))
     if divisor == 0:
@@ -60,11 +67,9 @@ class RationalSeriesSumGenerator:
 
     def _render(self, spec: dict[str, Any]) -> str:
         weights = spec["inputs"]["weights"]
-        n = sp.Symbol("n")
-        term = sp.together(sum(weight / (n + shift) for shift, weight in enumerate(weights)))
         return (
-            f"Evaluate the infinite series sum_(n=1)^oo {sp.sstr(term)}. "
-            "Return the exact rational value."
+            "Evaluate the infinite series sum_(n=1)^oo "
+            f"{_series_term_text(weights)}. Return the exact rational value."
         )
 
     def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
@@ -92,10 +97,8 @@ class RationalSeriesSumWordProblemGenerator(RationalSeriesSumGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         weights = spec["inputs"]["weights"]
-        n = sp.Symbol("n")
-        term = sp.together(sum(weight / (n + shift) for shift, weight in enumerate(weights)))
         return (
             "An infinite accumulation has term "
-            f"a_n = {sp.sstr(term)} for n >= 1. Find the exact rational total "
-            "sum_(n=1)^oo a_n."
+            f"a_n = {_series_term_text(weights)} for n >= 1. Find the exact "
+            "rational total sum_(n=1)^oo a_n."
         )

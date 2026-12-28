@@ -1,6 +1,6 @@
 # Wave 1 — Batch 1
 
-**Status:** Implemented, audited, and locally committed.
+**Status:** Wave 1 complete; retained for review history.
 
 ## Scope
 
