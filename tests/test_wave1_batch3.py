@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import inspect
 import json
 from collections.abc import Iterable
+from dataclasses import replace
+from functools import reduce
+from math import gcd
 
 import pytest
 import sympy as sp
@@ -247,7 +251,7 @@ def test_batch3_difficulty_changes_mathematical_depth(generator_id: str) -> None
         ),
         (
             "msc53_55_gauss_bonnet_word_v1",
-            ("euler_characteristic", "genus", "betti_numbers"),
+            ("area", "euler_characteristic", "genus", "betti_numbers"),
         ),
     ),
 )
@@ -301,3 +305,123 @@ def test_residue_integral_matches_direct_symbolic_integration() -> None:
 def test_batch3_registry_contains_all_batch3_generators() -> None:
     registered = set(generator_ids())
     assert set(_all_generator_ids()).issubset(registered)
+
+
+def test_gauss_bonnet_bridge_requires_mesh_and_curvature() -> None:
+    generator = create_generator("msc53_55_gauss_bonnet_v1")
+    verifier = create_verifier(generator.verifier_id)
+    problem = generator.generate(
+        rng_for(derive_seed(81, "gauss-bonnet-shortcut", 0)),
+        5,
+    )
+    assert "area" not in problem.problem_spec["inputs"]
+    assert "area" in problem.problem_spec["answer_schema"]["fields"]
+    assert verifier.verify(problem, problem.final_answer).passed
+
+    candidate = json.loads(problem.final_answer)
+    assert set(candidate) == {
+        "area",
+        "euler_characteristic",
+        "genus",
+        "betti_numbers",
+    }
+    candidate["area"] = sp.sstr(sp.sympify(candidate["area"]) + 1)
+    assert not verifier.verify(problem, json.dumps(candidate)).passed
+
+    changed_curvature = dict(problem.problem_spec["inputs"])
+    changed_curvature["gaussian_curvature"] = str(int(changed_curvature["gaussian_curvature"]) + 1)
+    curvature_problem = replace(
+        problem,
+        problem_spec={**problem.problem_spec, "inputs": changed_curvature},
+        spec_hash=None,
+    )
+    assert not verifier.verify(curvature_problem, problem.final_answer).passed
+
+    changed_mesh = dict(problem.problem_spec["inputs"])
+    changed_mesh["vertices"] += 2
+    mesh_problem = replace(
+        problem,
+        problem_spec={**problem.problem_spec, "inputs": changed_mesh},
+        spec_hash=None,
+    )
+    assert not verifier.verify(mesh_problem, problem.final_answer).passed
+
+
+def test_review_structure_keys_are_canonical() -> None:
+    from mathfactory.generators.topology import _canonical_intervals
+
+    intervals = [
+        {"left": 0, "right": 2, "left_closed": True, "right_closed": False},
+        {"left": -1, "right": 1, "left_closed": False, "right_closed": True},
+        {"left": 3, "right": 4, "left_closed": True, "right_closed": True},
+    ]
+    reordered = [intervals[2], intervals[0], intervals[1]]
+    assert _canonical_intervals(intervals) == _canonical_intervals(reordered)
+
+    generator = create_generator("msc54_interval_topology_v1")
+    problem = generator.generate(rng_for(derive_seed(83, "topology-key", 0)), 7)
+    assert problem.problem_spec["inputs"]["intervals"] == _canonical_intervals(
+        problem.problem_spec["inputs"]["intervals"]
+    )
+
+    series = create_generator("msc40_rational_series_sum_v1")
+    for index in range(10):
+        problem = series.generate(
+            rng_for(derive_seed(85, "series-key", index)),
+            8,
+        )
+        weights = problem.problem_spec["inputs"]["weights"]
+        divisor = reduce(gcd, (abs(value) for value in weights))
+        expected = tuple(value // divisor for value in weights)
+        assert problem.structure_key == f"rational_series_sum:weights={expected}"
+
+    residue = create_generator("msc30_42_residue_trig_integral_v1")
+    for index in range(10):
+        problem = residue.generate(
+            rng_for(derive_seed(87, "residue-key", index)),
+            8,
+        )
+        offset = problem.problem_spec["inputs"]["offset"]
+        amplitude = problem.problem_spec["inputs"]["amplitude"]
+        divisor = gcd(offset, amplitude)
+        assert problem.structure_key == (
+            f"residue_trig_integral:a={offset // divisor}"
+            f":b={amplitude // divisor}"
+            f":n={problem.problem_spec['inputs']['pole_order']}"
+        )
+
+
+def test_complex_residue_prose_and_msc_codes() -> None:
+    from mathfactory.generators.complex_analysis import _linear_factor
+
+    assert _linear_factor(-3) == "z + 3"
+    for generator_id in (
+        "msc30_complex_residue_v1",
+        "msc30_complex_residue_word_v1",
+    ):
+        generator = create_generator(generator_id)
+        assert generator.msc_codes == ("30E20",)
+        rendered = generator._render(
+            {
+                "inputs": {
+                    "center": -3,
+                    "pole_order": 3,
+                    "rate": 2,
+                    "numerator_coefficients": [1, 2],
+                }
+            }
+        )
+        assert "(z - (-3))" not in rendered
+        assert "z + 3" in rendered
+    assert create_generator("msc55_triangulated_surface_v1").msc_codes == ("55N10",)
+    assert create_generator("msc53_55_gauss_bonnet_v1").msc_codes == (
+        "53A05",
+        "55N10",
+    )
+
+
+def test_differential_geometry_verifier_has_no_sympify_roundtrip() -> None:
+    from mathfactory.verifiers import differential_geometry
+
+    source = inspect.getsource(differential_geometry)
+    assert "sp.sympify(" not in source

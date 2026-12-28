@@ -32,11 +32,19 @@ def _polynomial_text(coefficients: list[int], variable: str) -> str:
     return "".join(terms) if terms else "0"
 
 
+def _linear_factor(center: int) -> str:
+    if center < 0:
+        return f"z + {abs(center)}"
+    if center == 0:
+        return "z"
+    return f"z - {center}"
+
+
 @register_generator
 class ComplexResidueGenerator:
     generator_id = "msc30_complex_residue_v1"
     verifier_id = "msc30_complex_residue_verifier_v1"
-    msc_codes = ("30C30",)
+    msc_codes = ("30E20",)
     msc_primary = "30"
     branch_name = "complex_variables"
     difficulty_range = (1, 10)
@@ -94,9 +102,10 @@ class ComplexResidueGenerator:
         center = values["center"]
         rate = values["rate"]
         polynomial = _polynomial_text(values["numerator_coefficients"], "z")
+        factor = _linear_factor(center)
         return (
-            f"Let f(z) = ({polynomial})*exp({rate}*(z - ({center})))/"
-            f"(z - ({center}))**{values['pole_order']}. Find the residue of f "
+            f"Let f(z) = ({polynomial})*exp({rate}*({factor}))/"
+            f"({factor})**{values['pole_order']}. Find the residue of f "
             f"at z = {center}. Return an exact constant."
         )
 
@@ -128,9 +137,10 @@ class ComplexResidueWordProblemGenerator(ComplexResidueGenerator):
         center = values["center"]
         rate = values["rate"]
         polynomial = _polynomial_text(values["numerator_coefficients"], "z")
+        factor = _linear_factor(center)
         return (
             "A contour-integral calculation needs the residue of "
-            f"f(z) = ({polynomial})*exp({rate}*(z - ({center})))/"
-            f"(z - ({center}))**{values['pole_order']} at the isolated "
+            f"f(z) = ({polynomial})*exp({rate}*({factor}))/"
+            f"({factor})**{values['pole_order']} at the isolated "
             f"singularity z = {center}. Return the exact residue."
         )

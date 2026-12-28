@@ -7,13 +7,13 @@ This project uses a **breadth-first, iterative wave strategy**: build a rock-sol
 ## Phase 0: Core Factory Harness (Build First)
 **Goal:** Build and test the reusable infrastructure before writing dozens of branch generators.
 
-**Status:** Functional baseline implemented on 2026-12-27. See
-[PHASE0_STATUS.md](PHASE0_STATUS.md) for verification results and limitations;
-persistent deduplication is required before Wave 1 scale.
+**Status:** Completed and hardened on 2026-12-27. See
+[PHASE0_STATUS.md](PHASE0_STATUS.md) for verification results and the 1M-row
+SQLite dedup benchmark.
 
 - [x] Repository skeleton (`src/mathfactory/`): CLI runner, worker pool (scaled for 24 CPU cores), deterministic seeding, structured logging.
 - [x] `ProblemGenerator` & `Verifier` plugin registry + automated self-test runner. `mathfactory generate` runs a 1,000-case preflight per generator by default (`--skip-selftest` is available for development).
-- [x] Verification harness supporting `L2_ANSWER_SYMBOLIC` (SymPy / exact arithmetic; Z3 integration deferred) and `L3_STEPS_SYMBOLIC` (step-by-step equivalence checking).
+- [x] Verification harness supporting `L2_ANSWER_SYMBOLIC` (SymPy, exact arithmetic, and Z3) and `L3_STEPS_SYMBOLIC` (step-by-step equivalence checking).
 - [x] Three-layer deduplication & anti-leakage engine (exact hash, near-dup SimHash, canonical AST `structure_hash` with configurable 3–5 framing cap, and `train`/`test` isolation).
 - [x] Saturation & quality dashboard script (reports yield rate, `unique_structure_rate`, difficulty histogram, and verification-level distribution per branch).
 - [x] ZSTD Parquet exporter matching the schema in `ARCHITECTURE.md`, plus standalone `verify_answer()` RLVR package.
@@ -59,15 +59,23 @@ results.
 - [ ] Publish **v1.0** on Hugging Face (`balanced_core` + per-branch configs + held-out `test` split + RLVR verifier package).
 - [ ] Optional low-cost validation: small 1.5B–3B QLoRA fine-tune sanity check (~a few dollars on RunPod) to confirm real downstream benchmark gains.
 
+### Generator & Verifier Quality Standards (Applies to All Waves)
+- **Anti-template-ceiling:** Higher `difficulty` levels must increase genuine mathematical depth (algebraic degree, superposition modes, CRT/extension components, pole order, multi-step composition)—never ignore `difficulty` or restrict a family to a tiny ~100-instance template.
+- **Self-contained prompts & RLVR clarity:** Every framing (including word problems) must explicitly state its exact JSON schema/keys, indexing (`0`- vs `1`-based), ordering, and mathematical conventions (e.g., Lagrangian sign, Fourier `a0` vs `a0/2`, even/odd parity).
+- **No answer spoilers or bridge shortcuts:** Never print un-scrambled answers in prompts (e.g., unexpanded factored polynomials), and ensure cross-branch bridge problems genuinely require *both* branches rather than giving redundant inputs that bypass one branch.
+- **Zero `eval`-based parsing:** Verifiers must use the safe AST-whitelisted parser (`parse_sympy_expression`) and exact/symbolic helpers—never `eval` or `sp.sympify(str)` on strings.
+
 ---
 
 ## Wave 2: Full MSC2020 Coverage & Depth Passes (Target: Multi-Million → 10M+ Rows)
-**Goal:** Expand across the long tail of specialized MSC2020 branches and sub-branches, lift temporary soft caps, and deepen rich branches until automatic saturation triggers.
+**Goal:** Expand across the long tail of specialized MSC2020 branches and sub-branches, lift temporary soft caps, and raise the mathematical ceiling by deepening every major branch until automatic saturation triggers.
 
-- [ ] Expand to remaining MSC2020 top-level classes and specialized sub-branches (e.g., Category Theory `18`, Algebraic Geometry `14`, Functional Analysis `46`, Operator Theory `47`, Calculus of Variations `49`, Dynamical Systems & Ergodic Theory `37`, Special Functions `33`, Integral Equations `45`, etc.).
-- [ ] Add `L4_FORMAL_PROOF` (Lean 4) generators/checkers for proof-centric branches where symbolic CAS alone isn't enough (abstract algebra, real analysis, topology, logic).
-- [ ] Scale **Cross-Branch Bridge** library (3-way compositions across algebra, analysis, probability, and discrete math).
-- [ ] Run depth passes per branch, stopping each generator automatically once its novelty yield flattens (diminishing returns).
+- [ ] **Broad MSC2020 coverage:** Target **~50–55** of the 60 problem-solving top-level MSC2020 classes (excluding meta classes `00`, `01`, `97`), expanding into specialized areas such as Category Theory (`18`), Algebraic Geometry (`14`), Functional Analysis (`46`), Operator Theory (`47`), Calculus of Variations (`49`), Dynamical Systems & Ergodic Theory (`37`), Special Functions (`33`), Integral Equations (`45`), and Mathematical Physics.
+- [ ] **Multi-family depth (solving diminishing returns):** Grow each major branch from 1 initial family to **5–10+ distinct problem families** (targeting **150–250+ families** total), so volume comes from real mathematical breadth rather than repeating one template.
+- [ ] **Richer task framings per structure:** Add `inverse` ("given the output, recover the missing parameter/constraint") and `error_detection` ("identify the invalid step in a flawed derivation") alongside `symbolic` and `word_problem` (within the 3–5 per-structure framing cap).
+- [ ] **Formal proofs:** Add `L4_FORMAL_PROOF` (Lean 4) generators/checkers for proof-centric and abstract branches where symbolic CAS alone isn't enough (abstract algebra, real analysis, topology, logic, category/operator theory).
+- [ ] **Cross-Branch Bridges:** Scale to **30–50+ cross-branch bridge families**, including 3-way compositions across algebra, analysis, geometry/topology, probability, and discrete math.
+- [ ] **Saturation-guided depth passes:** Run generation passes per branch using SQLite novelty tracking, stopping each generator automatically once its novelty yield flattens.
 
 ---
 

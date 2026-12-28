@@ -50,16 +50,23 @@ def _classify(intervals: list[dict[str, Any]]) -> dict[str, bool]:
     return {"open": is_open, "closed": is_closed, "compact": is_closed}
 
 
-def _interval_key(intervals: list[dict[str, Any]]) -> tuple[tuple[int, int, bool, bool], ...]:
-    return tuple(
-        (
-            item["left"],
-            item["right"],
-            item["left_closed"],
-            item["right_closed"],
-        )
-        for item in intervals
+def _interval_order_key(item: dict[str, Any]) -> tuple[int, int, bool, bool]:
+    return (
+        item["left"],
+        item["right"],
+        item["left_closed"],
+        item["right_closed"],
     )
+
+
+def _interval_key(intervals: list[dict[str, Any]]) -> tuple[tuple[int, int, bool, bool], ...]:
+    return tuple(_interval_order_key(item) for item in intervals)
+
+
+def _canonical_intervals(
+    intervals: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    return sorted(intervals, key=_interval_order_key)
 
 
 @register_generator
@@ -93,6 +100,7 @@ class IntervalTopologyGenerator:
                     "right_closed": bool(rng.getrandbits(1)),
                 }
             )
+        intervals = _canonical_intervals(intervals)
         classification = _classify(intervals)
         spec = {
             "spec_version": 1,

@@ -70,7 +70,9 @@ class GraphGaussianCurvatureVerifier(SpecVerifierBase):
         expression = parse_sympy_expression(expression_text)
         if not expression.free_symbols.issubset({sp.Symbol("x"), sp.Symbol("y")}):
             raise CandidateParseError("surface may only use x and y")
-        expression = sp.sympify(sp.sstr(expression))
+        # The safe parser may preserve unevaluated nested Add nodes. Simplify and
+        # expand through SymPy only; no string evaluation is involved.
+        expression = sp.expand(sp.simplify(expression))
         if not isinstance(point, list) or len(point) != 2:
             raise CandidateParseError("point must be [x, y]")
         if any(

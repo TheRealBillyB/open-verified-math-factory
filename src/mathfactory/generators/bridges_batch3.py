@@ -143,7 +143,7 @@ class StepDensityProbabilityWordProblemGenerator(StepDensityProbabilityGenerator
 class ResidueTrigIntegralGenerator:
     generator_id = "msc30_42_residue_trig_integral_v1"
     verifier_id = "msc30_42_residue_trig_integral_verifier_v1"
-    msc_codes = ("30C30", "42A16")
+    msc_codes = ("30E20", "42A16")
     msc_primary = "30"
     branch_name = "complex_fourier_bridge"
     difficulty_range = (1, 10)
@@ -179,7 +179,10 @@ class ResidueTrigIntegralGenerator:
             },
             "answer_schema": {"kind": "exact_constant"},
         }
-        structure_key = f"residue_trig_integral:a={offset}:b={amplitude}:n={pole_order}"
+        normalized_offset, normalized_amplitude = _normalize([offset, amplitude])
+        structure_key = (
+            f"residue_trig_integral:a={normalized_offset}:b={normalized_amplitude}:n={pole_order}"
+        )
         return spec, sp.sstr(answer), (), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
@@ -228,7 +231,7 @@ class ResidueTrigIntegralWordProblemGenerator(ResidueTrigIntegralGenerator):
 class GaussBonnetBridgeGenerator:
     generator_id = "msc53_55_gauss_bonnet_v1"
     verifier_id = "msc53_55_gauss_bonnet_verifier_v1"
-    msc_codes = ("53A05", "55M25")
+    msc_codes = ("53A05", "55N10")
     msc_primary = "55"
     branch_name = "differential_topology_bridge"
     difficulty_range = (1, 10)
@@ -241,18 +244,17 @@ class GaussBonnetBridgeGenerator:
         rng: random.Random,
         difficulty: int,
     ) -> tuple[dict[str, Any], str, tuple[str, ...], str]:
-        genus = (difficulty - 1) // 2
+        # Nonzero-Euler surfaces only: Gauss-Bonnet determines a finite positive
+        # area from the mesh and the constant curvature.
+        genus = 0 if difficulty <= 2 else 2 + (difficulty - 3) // 2
         vertices = 4 + 6 * genus + rng.randint(0, 6 + 2 * difficulty)
         faces = 2 * vertices - 4 + 4 * genus
         edges = 3 * vertices - 6 + 6 * genus
         euler = 2 - 2 * genus
-        if euler > 0:
-            curvature: sp.Expr = sp.Integer(rng.randint(1, 3))
-        elif euler == 0:
-            curvature = sp.Integer(0)
-        else:
-            curvature = -sp.Integer(rng.randint(1, 3))
-        area = sp.Integer(1) if euler == 0 else sp.simplify(2 * sp.pi * euler / curvature)
+        curvature: sp.Expr = (
+            sp.Integer(rng.randint(1, 3)) if euler > 0 else -sp.Integer(rng.randint(1, 3))
+        )
+        area = sp.simplify(2 * sp.pi * euler / curvature)
         spec = {
             "spec_version": 1,
             "task_type": "gauss_bonnet_surface",
@@ -264,15 +266,20 @@ class GaussBonnetBridgeGenerator:
                 "closed": True,
                 "orientable": True,
                 "gaussian_curvature": sp.sstr(curvature),
-                "area": sp.sstr(area),
             },
             "answer_schema": {
                 "kind": "json_object",
-                "fields": ["euler_characteristic", "genus", "betti_numbers"],
+                "fields": [
+                    "area",
+                    "euler_characteristic",
+                    "genus",
+                    "betti_numbers",
+                ],
             },
         }
         answer = json.dumps(
             {
+                "area": sp.sstr(area),
                 "euler_characteristic": euler,
                 "genus": genus,
                 "betti_numbers": [1, 2 * genus, 1],
@@ -280,10 +287,7 @@ class GaussBonnetBridgeGenerator:
             sort_keys=True,
             separators=(",", ":"),
         )
-        structure_key = (
-            f"gauss_bonnet:V={vertices}:E={edges}:F={faces}"
-            f":K={sp.sstr(curvature)}:area={sp.sstr(area)}"
-        )
+        structure_key = f"gauss_bonnet:V={vertices}:E={edges}:F={faces}:K={sp.sstr(curvature)}"
         return spec, answer, (), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
@@ -291,10 +295,11 @@ class GaussBonnetBridgeGenerator:
         return (
             "A connected closed orientable surface has a triangulation with "
             f"V={values['vertices']}, E={values['edges']}, F={values['faces']}, "
-            "constant Gaussian curvature "
-            f"K={values['gaussian_curvature']}, and area A={values['area']}. "
-            "Using Gauss-Bonnet, return a JSON object with keys "
-            "euler_characteristic, genus, and betti_numbers=[b0, b1, b2] over Q."
+            "and constant Gaussian curvature "
+            f"K={values['gaussian_curvature']}. Determine the exact surface area "
+            "required by Gauss-Bonnet and the surface topology. Return a JSON "
+            "object with keys area (an exact constant), euler_characteristic, "
+            "genus, and betti_numbers=[b0, b1, b2] over Q."
         )
 
     def generate(self, rng: random.Random, difficulty: int) -> RawProblem:
@@ -324,9 +329,9 @@ class GaussBonnetBridgeWordProblemGenerator(GaussBonnetBridgeGenerator):
         values = spec["inputs"]
         return (
             "A closed connected orientable surface has constant Gaussian "
-            f"curvature K={values['gaussian_curvature']} and area "
-            f"A={values['area']}. Its triangular mesh has "
-            f"V={values['vertices']}, E={values['edges']}, F={values['faces']}. "
-            "Find its topology via Gauss-Bonnet. Return JSON with keys "
+            f"curvature K={values['gaussian_curvature']}. Its triangular mesh "
+            f"has V={values['vertices']}, E={values['edges']}, F={values['faces']}. "
+            "Determine the exact surface area required by Gauss-Bonnet and the "
+            "surface topology. Return JSON with keys area (an exact constant), "
             "euler_characteristic, genus, and betti_numbers=[b0, b1, b2] over Q."
         )

@@ -10,6 +10,7 @@ from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
+    expressions_equivalent,
     parse_exact_rational,
     parse_json_answer,
     parse_sympy_expression,
@@ -28,6 +29,19 @@ def _fraction(value: object) -> Fraction:
         except (ValueError, ZeroDivisionError) as exc:
             raise CandidateParseError("invalid rational") from exc
     raise CandidateParseError("expected a rational")
+
+
+def _exact_constant(value: object) -> sp.Expr:
+    if isinstance(value, bool):
+        raise CandidateParseError("boolean is not an exact constant")
+    if isinstance(value, int):
+        return sp.Integer(value)
+    if not isinstance(value, str):
+        raise CandidateParseError("expected an exact constant string")
+    expression = parse_sympy_expression(value)
+    if expression.free_symbols:
+        raise CandidateParseError("expected an exact constant")
+    return expression
 
 
 def _merge(intervals: list[tuple[Fraction, Fraction]]) -> list[tuple[Fraction, Fraction]]:
@@ -153,7 +167,7 @@ class ResidueTrigIntegralVerifier(SpecVerifierBase):
                 / sp.factorial(pole_order - 1)
                 * sp.diff(base, parameter, pole_order - 1)
             ).subs(parameter, offset)
-        if sp.simplify(candidate - expected) != 0:
+        if not expressions_equivalent(candidate, expected):
             raise CandidateParseError("candidate does not match the exact trig integral")
         return self._result(
             passed=True,
@@ -206,16 +220,18 @@ class GaussBonnetBridgeVerifier(SpecVerifierBase):
         steps: Sequence[str] | None = None,
     ) -> object:
         self.require_no_steps(steps)
-        vertices, edges, faces, curvature, area = self._parse_spec(spec)
+        vertices, edges, faces, curvature = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
+            "area",
             "euler_characteristic",
             "genus",
             "betti_numbers",
         }:
             raise CandidateParseError(
-                "candidate must contain euler_characteristic, genus, betti_numbers"
+                "candidate must contain area, euler_characteristic, genus, and betti_numbers"
             )
+        area = _exact_constant(candidate["area"])
         if any(
             isinstance(candidate[key], bool) or not isinstance(candidate[key], int)
             for key in ("euler_characteristic", "genus")
@@ -231,32 +247,39 @@ class GaussBonnetBridgeVerifier(SpecVerifierBase):
         if 3 * faces != 2 * edges:
             raise CandidateParseError("faces and edges do not form a closed triangulation")
         euler = vertices - edges + faces
-        if euler > 2 or euler % 2:
-            raise CandidateParseError("invalid Euler characteristic")
+        if euler > 2 or euler % 2 or euler == 0:
+            raise CandidateParseError("task requires a non-zero Euler characteristic")
+        if sp.simplify(curvature).is_zero:
+            raise CandidateParseError("curvature must be nonzero for this task")
         if not sp.simplify(area).is_positive:
             raise CandidateParseError("surface area must be positive")
-        if sp.simplify(curvature * area - 2 * sp.pi * euler) != 0:
-            raise CandidateParseError("curvature integral violates Gauss-Bonnet")
+
+        expected_area = sp.simplify(2 * sp.pi * euler / curvature)
+        if not expressions_equivalent(area, expected_area):
+            raise CandidateParseError("area does not satisfy Gauss-Bonnet")
         genus = (2 - euler) // 2
         expected = {
             "euler_characteristic": euler,
             "genus": genus,
             "betti_numbers": [1, 2 * genus, 1],
         }
-        if candidate != expected:
+        supplied = {
+            "euler_characteristic": candidate["euler_characteristic"],
+            "genus": candidate["genus"],
+            "betti_numbers": candidate["betti_numbers"],
+        }
+        if supplied != expected:
             raise CandidateParseError("candidate has incorrect surface invariants")
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
             verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("gauss_bonnet_integral_verified", "euler_genus_betti_verified"),
+            checks=("gauss_bonnet_area_verified", "euler_genus_betti_verified"),
         )
 
     @staticmethod
-    def _parse_spec(
-        spec: Mapping[str, Any],
-    ) -> tuple[int, int, int, sp.Expr, sp.Expr]:
+    def _parse_spec(spec: Mapping[str, Any]) -> tuple[int, int, int, sp.Expr]:
         if not isinstance(spec, Mapping):
             raise CandidateParseError("problem_spec must be an object")
         if spec.get("spec_version") != 1:
@@ -275,11 +298,9 @@ class GaussBonnetBridgeVerifier(SpecVerifierBase):
                 raise CandidateParseError(f"{key} must be a positive integer")
             values.append(value)
         curvature_text = inputs.get("gaussian_curvature")
-        area_text = inputs.get("area")
-        if not isinstance(curvature_text, str) or not isinstance(area_text, str):
-            raise CandidateParseError("curvature and area must be exact expressions")
+        if not isinstance(curvature_text, str):
+            raise CandidateParseError("curvature must be an exact expression")
         curvature = parse_sympy_expression(curvature_text)
-        area = parse_sympy_expression(area_text)
-        if curvature.free_symbols or area.free_symbols:
-            raise CandidateParseError("curvature and area must be constants")
-        return values[0], values[1], values[2], curvature, area
+        if curvature.free_symbols:
+            raise CandidateParseError("curvature must be constant")
+        return values[0], values[1], values[2], curvature

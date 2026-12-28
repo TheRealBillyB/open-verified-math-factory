@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import random
 from fractions import Fraction
+from functools import reduce
+from math import gcd
 from typing import Any
 
 import sympy as sp
@@ -12,6 +14,13 @@ from ..registry import register_generator
 
 def _harmonic(n: int) -> Fraction:
     return sum((Fraction(1, value) for value in range(1, n + 1)), Fraction(0))
+
+
+def _normalized_weights(weights: list[int]) -> tuple[int, ...]:
+    divisor = reduce(gcd, (abs(value) for value in weights))
+    if divisor == 0:
+        return tuple(weights)
+    return tuple(value // divisor for value in weights)
 
 
 @register_generator
@@ -46,7 +55,7 @@ class RationalSeriesSumGenerator:
             "inputs": {"weights": weights},
             "answer_schema": {"kind": "exact_rational"},
         }
-        structure_key = f"rational_series_sum:weights={tuple(weights)}"
+        structure_key = f"rational_series_sum:weights={_normalized_weights(weights)}"
         return spec, str(total), (), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:

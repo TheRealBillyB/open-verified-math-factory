@@ -12,7 +12,7 @@ from ..registry import register_generator
 class TriangulatedSurfaceGenerator:
     generator_id = "msc55_triangulated_surface_v1"
     verifier_id = "msc55_triangulated_surface_verifier_v1"
-    msc_codes = ("55M25",)
+    msc_codes = ("55N10",)
     msc_primary = "55"
     branch_name = "algebraic_topology"
     difficulty_range = (1, 10)
