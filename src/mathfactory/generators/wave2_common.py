@@ -11,6 +11,37 @@ def fraction_text(value: Fraction) -> str:
     return str(value.numerator) if value.denominator == 1 else str(value)
 
 
+def _monomial_body(magnitude: int, power: int, variable: str) -> str:
+    if power == 0:
+        return str(magnitude)
+    if power == 1:
+        return variable if magnitude == 1 else f"{magnitude}*{variable}"
+    base = f"{variable}**{power}"
+    return base if magnitude == 1 else f"{magnitude}*{base}"
+
+
+def join_signed_terms(terms: list[str]) -> str:
+    if not terms:
+        return "0"
+    rendered = terms[0]
+    for term in terms[1:]:
+        if term.startswith("-"):
+            rendered += f" - {term[1:]}"
+        else:
+            rendered += f" + {term}"
+    return rendered
+
+
+def polynomial_text(coefficients: list[int], variable: str = "x") -> str:
+    terms = []
+    for power, coefficient in enumerate(coefficients):
+        if coefficient == 0:
+            continue
+        body = _monomial_body(abs(coefficient), power, variable)
+        terms.append(body if coefficient > 0 else f"-{body}")
+    return join_signed_terms(terms)
+
+
 class L2SpecGenerator:
     """Shared deterministic L2 generator contract for Wave 2 families."""
 

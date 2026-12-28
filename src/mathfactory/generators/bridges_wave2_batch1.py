@@ -11,6 +11,17 @@ from ..registry import register_generator
 from .wave2_common import L2SpecGenerator, fraction_text
 
 
+def _matrix_text(numerator: list[list[int]], scale: int) -> str:
+    return (
+        "["
+        + ", ".join(
+            "[" + ", ".join(fraction_text(Fraction(value, scale)) for value in row) + "]"
+            for row in numerator
+        )
+        + "]"
+    )
+
+
 @register_generator
 class MatrixSchurStabilityGenerator(L2SpecGenerator):
     generator_id = "msc15_37_matrix_schur_stability_v1"
@@ -79,7 +90,7 @@ class MatrixSchurStabilityGenerator(L2SpecGenerator):
         values = spec["inputs"]
         numerator = values["numerator_matrix"]
         scale = values["scale"]
-        matrix = [[f"({value})/({scale})" for value in row] for row in numerator]
+        matrix = _matrix_text(numerator, scale)
         return (
             "For the discrete-time linear system x_(k+1) = A x_k with "
             f"A = {matrix}, determine whether every eigenvalue satisfies "
@@ -98,7 +109,7 @@ class MatrixSchurStabilityWordProblemGenerator(MatrixSchurStabilityGenerator):
         values = spec["inputs"]
         numerator = values["numerator_matrix"]
         scale = values["scale"]
-        matrix = [[f"({value})/({scale})" for value in row] for row in numerator]
+        matrix = _matrix_text(numerator, scale)
         return (
             "A two-component state evolves by the discrete update "
             f"x_(k+1) = A x_k, where A = {matrix}. Decide whether the origin "
@@ -319,7 +330,9 @@ class ForcedOscillatorActionGenerator(L2SpecGenerator):
             f"({values['spring']})/2*x(t)**2 + ({values['force']})*x(t)] dt, "
             f"with x(0) = {left} and x(1) = {right}. Find the stationary "
             "trajectory and its conserved energy "
-            "E = m/2*x'(t)**2 + k/2*x(t)**2 - F*x(t). Return a JSON object "
+            f"E = ({values['mass']})/2*x'(t)**2 + "
+            f"({values['spring']})/2*x(t)**2 - ({values['force']})*x(t). "
+            "Return a JSON object "
             "with keys trajectory (an exact expression in t) and energy (an "
             "exact constant)."
         )
@@ -339,6 +352,8 @@ class ForcedOscillatorActionWordProblemGenerator(ForcedOscillatorActionGenerator
             f"({values['spring']})/2*x(t)**2 + ({values['force']})*x(t)] dt, "
             f"with endpoints x(0) = {left} and x(1) = {right}. Determine the "
             "path that makes the action stationary and the conserved energy "
-            "E = m/2*x'(t)**2 + k/2*x(t)**2 - F*x(t). Return JSON with keys "
+            f"E = ({values['mass']})/2*x'(t)**2 + "
+            f"({values['spring']})/2*x(t)**2 - ({values['force']})*x(t). "
+            "Return JSON with keys "
             "trajectory (exact expression in t) and energy (exact constant)."
         )

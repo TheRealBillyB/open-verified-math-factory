@@ -6,15 +6,11 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
-from .wave2_common import L2SpecGenerator
+from .wave2_common import L2SpecGenerator, polynomial_text
 
 
 def _forcing_text(coefficients: list[int]) -> str:
-    terms = []
-    for power, coefficient in enumerate(coefficients):
-        if coefficient:
-            terms.append(f"({coefficient})*x**{power}")
-    return " + ".join(terms) if terms else "0"
+    return polynomial_text(coefficients)
 
 
 def _particular_polynomial(k: int, forcing: list[int]) -> sp.Expr:

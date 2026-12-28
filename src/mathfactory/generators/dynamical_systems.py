@@ -8,7 +8,7 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
-from .wave2_common import L2SpecGenerator
+from .wave2_common import L2SpecGenerator, polynomial_text
 
 
 def _classification(value: Fraction) -> str:
@@ -85,11 +85,7 @@ class PolynomialFixedPointsGenerator(L2SpecGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         coefficients = spec["inputs"]["coefficients"]
-        terms = []
-        for power, coefficient in enumerate(coefficients):
-            if coefficient:
-                terms.append(f"({coefficient})*x**{power}")
-        polynomial = " + ".join(terms) if terms else "0"
+        polynomial = polynomial_text(coefficients)
         return (
             f"For the discrete dynamical system T(x) = {polynomial}, find all "
             "real fixed points in increasing order and classify each using "
@@ -107,11 +103,7 @@ class PolynomialFixedPointsWordProblemGenerator(PolynomialFixedPointsGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         coefficients = spec["inputs"]["coefficients"]
-        terms = []
-        for power, coefficient in enumerate(coefficients):
-            if coefficient:
-                terms.append(f"({coefficient})*x**{power}")
-        polynomial = " + ".join(terms) if terms else "0"
+        polynomial = polynomial_text(coefficients)
         return (
             "A one-dimensional discrete system updates its state by "
             f"T(x) = {polynomial}. Locate every real equilibrium (fixed point) "

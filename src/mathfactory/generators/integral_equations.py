@@ -6,15 +6,22 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
-from .wave2_common import L2SpecGenerator
+from .wave2_common import L2SpecGenerator, join_signed_terms, polynomial_text
 
 
 def _expression_text(coefficients: list[int]) -> str:
-    terms = []
-    for power, coefficient in enumerate(coefficients):
-        if coefficient:
-            terms.append(f"({coefficient})*x**{power}")
-    return " + ".join(terms) if terms else "0"
+    return polynomial_text(coefficients)
+
+
+def _kernel_text(coefficient: int, power: int) -> str:
+    if power == 0:
+        return str(coefficient)
+    body = "x*t" if power == 1 else f"x**{power}*t**{power}"
+    if coefficient == 1:
+        return body
+    if coefficient == -1:
+        return f"-{body}"
+    return f"{coefficient}*{body}"
 
 
 @register_generator
@@ -86,10 +93,12 @@ class FredholmSeparableGenerator(L2SpecGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
-        kernel_text = " + ".join(
-            f"({coefficient})*x**{power}*t**{power}"
-            for power, coefficient in enumerate(values["kernel"])
-            if coefficient
+        kernel_text = join_signed_terms(
+            [
+                _kernel_text(coefficient, power)
+                for power, coefficient in enumerate(values["kernel"])
+                if coefficient
+            ]
         )
         return (
             f"Solve u(x) = {_expression_text(values['forcing'])} + "
@@ -105,10 +114,12 @@ class FredholmSeparableWordProblemGenerator(FredholmSeparableGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
-        kernel_text = " + ".join(
-            f"({coefficient})*x**{power}*t**{power}"
-            for power, coefficient in enumerate(values["kernel"])
-            if coefficient
+        kernel_text = join_signed_terms(
+            [
+                _kernel_text(coefficient, power)
+                for power, coefficient in enumerate(values["kernel"])
+                if coefficient
+            ]
         )
         return (
             "A linear Fredholm integral equation has the form "

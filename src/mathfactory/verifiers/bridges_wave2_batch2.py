@@ -1,0 +1,332 @@
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from fractions import Fraction
+from typing import Any
+
+import sympy as sp
+
+from ..models import VerificationLevel
+from ..registry import register_verifier
+from ..verification import (
+    CandidateParseError,
+    expression_is_zero,
+    expressions_equivalent,
+    parse_json_answer,
+    parse_sympy_expression,
+)
+from .spec_base import SpecVerifierBase
+from .wave2_common import fraction_value, trig_expression_zero
+
+
+def _matrix_value(value: object) -> Fraction:
+    return fraction_value(value, label="matrix entry")
+
+
+@register_verifier
+class QuantumMeasurementVerifier(SpecVerifierBase):
+    verifier_id = "msc15_81_quantum_measurement_verifier_v1"
+
+    def verify_spec(
+        self,
+        spec: Mapping[str, Any],
+        candidate_answer: str,
+        steps: Sequence[str] | None = None,
+    ) -> object:
+        self.require_no_steps(steps)
+        hamiltonian, basis, state = self._parse_spec(spec)
+        candidate = parse_json_answer(candidate_answer)
+        if not isinstance(candidate, dict) or set(candidate) != {
+            "eigenvalues",
+            "probabilities",
+            "expectation",
+        }:
+            raise CandidateParseError(
+                "candidate must contain eigenvalues, probabilities, expectation"
+            )
+        raw_eigenvalues = candidate["eigenvalues"]
+        raw_probabilities = candidate["probabilities"]
+        if (
+            not isinstance(raw_eigenvalues, list)
+            or not isinstance(raw_probabilities, list)
+            or len(raw_eigenvalues) != len(basis)
+            or len(raw_probabilities) != len(basis)
+        ):
+            raise CandidateParseError("eigenvalues and probabilities must match basis")
+        eigenvalues = [fraction_value(value, label="eigenvalue") for value in raw_eigenvalues]
+        probabilities = [fraction_value(value, label="probability") for value in raw_probabilities]
+        expectation = fraction_value(candidate["expectation"], label="expectation")
+        size = len(state)
+        norm_squared = sum(value * value for value in state)
+        expected_probabilities = []
+        for index, vector in enumerate(basis):
+            norm = sum(value * value for value in vector)
+            if norm != 1:
+                raise CandidateParseError("basis vectors must be normalized")
+            for other in basis[index + 1 :]:
+                if sum(a * b for a, b in zip(vector, other, strict=True)) != 0:
+                    raise CandidateParseError("basis vectors must be orthogonal")
+            hv = [
+                sum(hamiltonian[row][column] * vector[column] for column in range(size))
+                for row in range(size)
+            ]
+            rayleigh = sum(vector[row] * hv[row] for row in range(size))
+            if any(hv[row] != rayleigh * vector[row] for row in range(size)):
+                raise CandidateParseError("basis vector is not an eigenvector")
+            if eigenvalues[index] != rayleigh:
+                raise CandidateParseError("incorrect eigenvalue")
+            projection = sum(vector[row] * state[row] for row in range(size))
+            expected_probabilities.append(projection * projection / norm_squared)
+        expected_expectation = sum(
+            eigenvalue * probability
+            for eigenvalue, probability in zip(eigenvalues, expected_probabilities, strict=True)
+        )
+        if probabilities != expected_probabilities:
+            raise CandidateParseError("incorrect measurement probabilities")
+        if expectation != expected_expectation:
+            raise CandidateParseError("incorrect expectation")
+        return self._result(
+            passed=True,
+            candidate_answer=candidate_answer,
+            steps=steps,
+            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
+            checks=("eigenbasis_verified", "measurement_probabilities_verified"),
+        )
+
+    @staticmethod
+    def _parse_spec(
+        spec: Mapping[str, Any],
+    ) -> tuple[list[list[Fraction]], list[list[Fraction]], list[int]]:
+        if not isinstance(spec, Mapping):
+            raise CandidateParseError("problem_spec must be an object")
+        if spec.get("spec_version") != 1:
+            raise CandidateParseError("unsupported problem_spec version")
+        if spec.get("task_type") != "quantum_measurement":
+            raise CandidateParseError("unexpected task_type for measurement verifier")
+        inputs = spec.get("inputs")
+        if not isinstance(inputs, Mapping):
+            raise CandidateParseError("problem_spec inputs must be an object")
+        raw_hamiltonian = inputs.get("hamiltonian")
+        raw_basis = inputs.get("basis")
+        state = inputs.get("state")
+        if not isinstance(raw_hamiltonian, list) or not 2 <= len(raw_hamiltonian) <= 5:
+            raise CandidateParseError("hamiltonian must be a square matrix")
+        size = len(raw_hamiltonian)
+        hamiltonian = []
+        for row in raw_hamiltonian:
+            if not isinstance(row, list) or len(row) != size:
+                raise CandidateParseError("hamiltonian must be square")
+            hamiltonian.append([_matrix_value(value) for value in row])
+        if any(
+            hamiltonian[row][column] != hamiltonian[column][row]
+            for row in range(size)
+            for column in range(size)
+        ):
+            raise CandidateParseError("hamiltonian must be Hermitian")
+        if not isinstance(raw_basis, list) or len(raw_basis) != size:
+            raise CandidateParseError("basis must have one vector per dimension")
+        basis = []
+        for vector in raw_basis:
+            if not isinstance(vector, list) or len(vector) != size:
+                raise CandidateParseError("basis vectors must have full dimension")
+            basis.append([_matrix_value(value) for value in vector])
+        if (
+            not isinstance(state, list)
+            or len(state) != size
+            or any(isinstance(value, bool) or not isinstance(value, int) for value in state)
+            or not any(state)
+        ):
+            raise CandidateParseError("state must be a nonzero integer vector")
+        return hamiltonian, basis, state
+
+
+@register_verifier
+class LaplaceODEBridgeVerifier(SpecVerifierBase):
+    verifier_id = "msc34_44_laplace_ode_verifier_v1"
+
+    def verify_spec(
+        self,
+        spec: Mapping[str, Any],
+        candidate_answer: str,
+        steps: Sequence[str] | None = None,
+    ) -> object:
+        self.require_no_steps(steps)
+        a, b, coefficients, y0 = self._parse_spec(spec)
+        candidate = parse_json_answer(candidate_answer)
+        if not isinstance(candidate, dict) or set(candidate) != {
+            "laplace",
+            "solution",
+        }:
+            raise CandidateParseError("candidate must contain laplace and solution")
+        s = sp.Symbol("s")
+        t = sp.Symbol("t")
+        laplace = parse_sympy_expression(candidate["laplace"])
+        solution = parse_sympy_expression(candidate["solution"])
+        if not laplace.free_symbols.issubset({s}):
+            raise CandidateParseError("Laplace transform must be in s")
+        if not solution.free_symbols.issubset({t}):
+            raise CandidateParseError("solution must be in t")
+        forcing = sum(
+            coefficient * t**power for power, coefficient in enumerate(coefficients)
+        ) * sp.exp(b * t)
+        if not trig_expression_zero(sp.diff(solution, t) + a * solution - forcing):
+            raise CandidateParseError("solution does not satisfy the ODE")
+        if not expressions_equivalent(solution.subs(t, 0), sp.Integer(y0)):
+            raise CandidateParseError("initial condition is not satisfied")
+        laplace_forcing = sum(
+            coefficient * sp.factorial(power) / (s - b) ** (power + 1)
+            for power, coefficient in enumerate(coefficients)
+        )
+        if not expressions_equivalent(
+            (s + a) * laplace - y0 - laplace_forcing,
+            sp.Integer(0),
+        ):
+            raise CandidateParseError("Laplace transform does not match the ODE")
+        return self._result(
+            passed=True,
+            candidate_answer=candidate_answer,
+            steps=steps,
+            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
+            checks=("time_domain_ode_verified", "laplace_domain_verified"),
+        )
+
+    @staticmethod
+    def _parse_spec(spec: Mapping[str, Any]) -> tuple[int, int, list[int], int]:
+        if not isinstance(spec, Mapping):
+            raise CandidateParseError("problem_spec must be an object")
+        if spec.get("spec_version") != 1:
+            raise CandidateParseError("unsupported problem_spec version")
+        if spec.get("task_type") != "laplace_ode":
+            raise CandidateParseError("unexpected task_type for Laplace ODE verifier")
+        inputs = spec.get("inputs")
+        if not isinstance(inputs, Mapping):
+            raise CandidateParseError("problem_spec inputs must be an object")
+        a = inputs.get("a")
+        b = inputs.get("b")
+        coefficients = inputs.get("forcing")
+        y0 = inputs.get("y0")
+        if any(
+            isinstance(value, bool) or not isinstance(value, int) or value == 0 for value in (a, b)
+        ):
+            raise CandidateParseError("a and b must be nonzero integers")
+        if (
+            not isinstance(coefficients, list)
+            or not 1 <= len(coefficients) <= 6
+            or any(
+                isinstance(value, bool) or not isinstance(value, int) or not -100 <= value <= 100
+                for value in coefficients
+            )
+            or coefficients[-1] == 0
+        ):
+            raise CandidateParseError("forcing must be a bounded polynomial")
+        if isinstance(y0, bool) or not isinstance(y0, int):
+            raise CandidateParseError("y0 must be an integer")
+        return a, b, list(coefficients), y0
+
+
+@register_verifier
+class ChannelHeatCoefficientsVerifier(SpecVerifierBase):
+    verifier_id = "msc15_76_80_channel_heat_coefficients_verifier_v1"
+
+    def verify_spec(
+        self,
+        spec: Mapping[str, Any],
+        candidate_answer: str,
+        steps: Sequence[str] | None = None,
+    ) -> object:
+        self.require_no_steps(steps)
+        height, viscosity, conductivity, gradient, gradient_slope, top_velocity, cold, hot = (
+            self._parse_spec(spec)
+        )
+        candidate = parse_json_answer(candidate_answer)
+        if not isinstance(candidate, dict) or set(candidate) != {
+            "velocity_coefficients",
+            "temperature_coefficients",
+        }:
+            raise CandidateParseError(
+                "candidate must contain velocity_coefficients and temperature_coefficients"
+            )
+        raw_velocity = candidate["velocity_coefficients"]
+        raw_temperature = candidate["temperature_coefficients"]
+        velocity_degree = 3 if gradient_slope else 2
+        temperature_degree = 2 * velocity_degree
+        if (
+            not isinstance(raw_velocity, list)
+            or len(raw_velocity) != velocity_degree + 1
+            or not isinstance(raw_temperature, list)
+            or len(raw_temperature) != temperature_degree + 1
+        ):
+            raise CandidateParseError("coefficient list lengths do not match the specified degrees")
+        velocity = [fraction_value(value, label="velocity coefficient") for value in raw_velocity]
+        temperature = [
+            fraction_value(value, label="temperature coefficient") for value in raw_temperature
+        ]
+        y = sp.Symbol("y")
+        u = sum(value * y**power for power, value in enumerate(velocity))
+        profile = sum(value * y**power for power, value in enumerate(temperature))
+        if not expression_is_zero(viscosity * sp.diff(u, y, 2) - gradient - gradient_slope * y):
+            raise CandidateParseError("velocity does not satisfy Poiseuille equation")
+        if not expression_is_zero(
+            conductivity * sp.diff(profile, y, 2) + viscosity * sp.diff(u, y) ** 2
+        ):
+            raise CandidateParseError("temperature does not satisfy dissipation equation")
+        if not expressions_equivalent(u.subs(y, 0), sp.Integer(0)):
+            raise CandidateParseError("lower velocity boundary is not satisfied")
+        if not expressions_equivalent(u.subs(y, height), sp.Integer(top_velocity)):
+            raise CandidateParseError("upper velocity boundary is not satisfied")
+        if not expressions_equivalent(profile.subs(y, 0), sp.Integer(cold)):
+            raise CandidateParseError("cold boundary is not satisfied")
+        if not expressions_equivalent(profile.subs(y, height), sp.Integer(hot)):
+            raise CandidateParseError("hot boundary is not satisfied")
+        return self._result(
+            passed=True,
+            candidate_answer=candidate_answer,
+            steps=steps,
+            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
+            checks=(
+                "poiseuille_profile_verified",
+                "viscous_dissipation_profile_verified",
+                "boundary_conditions_verified",
+            ),
+        )
+
+    @staticmethod
+    def _parse_spec(
+        spec: Mapping[str, Any],
+    ) -> tuple[int, int, int, int, int, int, int, int]:
+        if not isinstance(spec, Mapping):
+            raise CandidateParseError("problem_spec must be an object")
+        if spec.get("spec_version") != 1:
+            raise CandidateParseError("unsupported problem_spec version")
+        if spec.get("task_type") != "channel_heat_coefficients":
+            raise CandidateParseError("unexpected task_type for channel verifier")
+        inputs = spec.get("inputs")
+        if not isinstance(inputs, Mapping):
+            raise CandidateParseError("problem_spec inputs must be an object")
+        values = []
+        for key in (
+            "height",
+            "viscosity",
+            "conductivity",
+            "gradient",
+            "gradient_slope",
+            "top_velocity",
+            "cold",
+            "hot",
+        ):
+            value = inputs.get(key)
+            if isinstance(value, bool) or not isinstance(value, int):
+                raise CandidateParseError(f"{key} must be an integer")
+            values.append(value)
+        if any(value <= 0 for value in values[:3]) or values[3] == 0:
+            raise CandidateParseError("invalid channel parameters")
+        return (
+            values[0],
+            values[1],
+            values[2],
+            values[3],
+            values[4],
+            values[5],
+            values[6],
+            values[7],
+        )

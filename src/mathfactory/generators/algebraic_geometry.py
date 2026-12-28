@@ -6,7 +6,7 @@ from fractions import Fraction
 from typing import Any
 
 from ..registry import register_generator
-from .wave2_common import L2SpecGenerator, fraction_text
+from .wave2_common import L2SpecGenerator, fraction_text, polynomial_text
 
 
 @register_generator
@@ -59,9 +59,13 @@ class PlaneCurveTangentGenerator(L2SpecGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
+        coefficients = [0] * (values["degree"] + 1)
+        coefficients[0] = values["b"]
+        coefficients[1] = values["a"]
+        coefficients[values["degree"]] += 1
+        curve = polynomial_text(coefficients)
         return (
-            f"Consider the plane curve y**2 = x**{values['degree']} + "
-            f"({values['a']})*x + ({values['b']}). Find the tangent line at "
+            f"Consider the plane curve y**2 = {curve}. Find the tangent line at "
             f"P = {tuple(values['point'])}. Return a JSON object with keys "
             "slope and intercept, where the tangent is y = slope*x + intercept; "
             "both values are exact rationals."
@@ -75,9 +79,14 @@ class PlaneCurveTangentWordProblemGenerator(PlaneCurveTangentGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
+        coefficients = [0] * (values["degree"] + 1)
+        coefficients[0] = values["b"]
+        coefficients[1] = values["a"]
+        coefficients[values["degree"]] += 1
+        curve = polynomial_text(coefficients)
         return (
             "An algebraic curve in the plane is defined implicitly by "
-            f"y**2 = x**{values['degree']} + ({values['a']})*x + ({values['b']}). "
+            f"y**2 = {curve}. "
             f"At the point {tuple(values['point'])}, find its tangent line. "
             "Return JSON with keys slope and intercept for y = slope*x + "
             "intercept, with exact rational values."

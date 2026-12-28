@@ -28,6 +28,8 @@ _SYMBOLS = {
     "y": sp.Symbol("y"),
     "z": sp.Symbol("z"),
     "t": sp.Symbol("t"),
+    "n": sp.Symbol("n"),
+    "s": sp.Symbol("s"),
 }
 _CONSTANTS = {
     "pi": sp.pi,
@@ -183,6 +185,15 @@ def _parse_ast_node(node: ast.AST) -> _ParsedExpression:
             )
         elif isinstance(node.op, ast.Pow):
             if not right.expression.is_Integer:
+                if right.expression in _SYMBOLS.values() and left.expression.is_Integer:
+                    value_bits = left.value_bits + right.value_bits + 1
+                    _check_budget(1, 1, value_bits)
+                    expression = sp.Pow(
+                        left.expression,
+                        right.expression,
+                        evaluate=False,
+                    )
+                    return _ParsedExpression(expression, 1, 1, value_bits)
                 raise CandidateParseError("only constant integer exponents are supported")
             exponent = int(right.expression)
             if abs(exponent) > _MAX_EXPONENT:

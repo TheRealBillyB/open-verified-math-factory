@@ -77,10 +77,15 @@ results.
 - [ ] **Cross-Branch Bridges:** Scale to **30–50+ cross-branch bridge families**, including 3-way compositions across algebra, analysis, geometry/topology, probability, and discrete math.
 - [ ] **Saturation-guided depth passes:** Run generation passes per branch using SQLite novelty tracking, stopping each generator automatically once its novelty yield flattens.
 
-### Wave 2 Batch 1 (Implemented; Pending External Review)
+### Wave 2 Batch 1 (Implemented; Reviewed)
 See [WAVE2_BATCH1.md](WAVE2_BATCH1.md) for the first 10 specialized MSC2020
 top-level families, 3 cross-branch bridges (including the first 3-way bridge),
 depth design, verification, and SQLite smoke results.
+
+### Wave 2 Batch 2 (Implemented; Pending External Review)
+See [WAVE2_BATCH2.md](WAVE2_BATCH2.md) for the next 10 specialized
+mathematical-physics/algebra branches, 3 bridges, review fixes, and SQLite
+smoke results.
 
 ---
 
@@ -96,7 +101,23 @@ depth design, verification, and SQLite smoke results.
 
 - [ ] Add deterministic diagram renderers (`matplotlib`, `svgwrite`, `NetworkX`, `Pillow`) for visually grounded families: coordinate geometry & convex hulls (`51`, `52`), graphs & random walks (`05+60`), LP feasible regions (`90`), number-line topology/measure/step-densities (`28`, `54`, `28+60`), divisor Hasse diagrams (`06`), and curves/wave modes/3D surfaces (`26`, `35`, `42`, `53`).
 - [ ] Support both **illustrated** framings (text + matching diagram) and **diagram-required (`visual`)** framings (where coordinates, edge sets, or intervals live only in the rendered figure), graded by the exact same `problem_spec` verifier.
-- [ ] Export as a dedicated Hugging Face `multimodal` configuration/subset so text-only trainers stay lightweight while vision-language model trainers get clean, zero-leakage multimodal math data.
+- [ ] Pre-render diagrams for the starter **`1m_multimodal`** Hugging Face config, and ship the open-source `render_diagram(spec)` tool alongside the `10m` and `50m` text tiers so users who need larger multimodal sets can render exact matching figures locally from `problem_spec`.
+
+---
+
+## Release Presets & Build Order
+
+To maximize both SFT and RLVR value while staying clean, balanced, and within free Hugging Face storage limits:
+
+1. **Expand Wave 2 branches & depth first** (covering ~50–55 MSC2020 classes, multi-family depth for early-saturating branches, and `inverse` / `error_detection` framings).
+2. **Complete the `L3` verified step-derivation pass** across computational families *before* bulk generation so every exported row carries independently verified intermediate steps (supporting both SFT and RLVR out of the box).
+3. **Generate in 500k–1M chunks against one shared `dedup.sqlite`:** Each chunk runs `check-splits` and stratified RLVR checks, guaranteeing zero cross-chunk duplicates, global framing caps, and zero train/test leakage while controlling per-branch balance.
+4. **Publish tiered Hugging Face presets + the open-source factory:**
+   - **`1m_text` (~150 MB):** Tightly balanced across every active MSC2020 branch (indie/LoRA starter).
+   - **`1m_multimodal`:** Pre-rendered programmatic textbook diagrams for all visually grounded rows in the 1M set, ready for VLM training.
+   - **`10m` (`standard`) & `50m` (`scale`):** Deep multi-branch text + `L3` verified step archives for serious SFT, mid-training, and RLVR.
+   - **Open-source `mathfactory`, `mathfactory_rlvr`, and `render_diagram(spec)` packages:** Gives large labs infinite on-the-fly RLVR generation and local diagram rendering for 10M/50M+ scales without hosting 1 TB of static PNGs.
+5. **Stack additive tracks without regenerating L3 shards:** Add **`L4` Lean 4 formal theorem proofs** (dedicated proof-centric subset) and **Tier 2 local-GPU natural-language CoT** cleanly on top of the existing schema.
 
 ---
 

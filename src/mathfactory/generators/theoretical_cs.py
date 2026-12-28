@@ -48,6 +48,79 @@ def _copy_circuit(circuit: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _equivalent_rewrite(
+    rng: random.Random,
+    circuit: dict[str, Any],
+    variables: int,
+) -> dict[str, Any]:
+    """Build a genuinely different but equivalent gate graph."""
+
+    result = _copy_circuit(circuit)
+    commutative = [
+        index
+        for index, gate in enumerate(result["gates"])
+        if gate["op"] in {"AND", "OR", "XOR"} and gate["args"][0] != gate["args"][1]
+    ]
+    if commutative:
+        index = rng.choice(commutative)
+        args = result["gates"][index]["args"]
+        result["gates"][index]["args"] = [args[1], args[0]]
+
+    # Rewrite the output gate from its own inputs. Appended gates therefore only
+    # reference earlier signals, preserving topological order.
+    target = len(result["gates"]) - 1
+    gate = result["gates"][target]
+    base = variables + len(result["gates"])
+    op = gate["op"]
+    first = gate["args"][0]
+    if op == "AND":
+        second = gate["args"][1]
+        result["gates"].extend(
+            [
+                {"op": "NOT", "args": [first]},
+                {"op": "NOT", "args": [second]},
+                {"op": "OR", "args": [base, base + 1]},
+                {"op": "NOT", "args": [base + 2]},
+            ]
+        )
+        new_signal = base + 3
+    elif op == "OR":
+        second = gate["args"][1]
+        result["gates"].extend(
+            [
+                {"op": "NOT", "args": [first]},
+                {"op": "NOT", "args": [second]},
+                {"op": "AND", "args": [base, base + 1]},
+                {"op": "NOT", "args": [base + 2]},
+            ]
+        )
+        new_signal = base + 3
+    elif op == "XOR":
+        second = gate["args"][1]
+        result["gates"].extend(
+            [
+                {"op": "OR", "args": [first, second]},
+                {"op": "AND", "args": [first, second]},
+                {"op": "NOT", "args": [base + 1]},
+                {"op": "AND", "args": [base, base + 2]},
+            ]
+        )
+        new_signal = base + 3
+    else:
+        # NOT a = a XOR (a OR NOT a), where the middle term is constant 1.
+        result["gates"].extend(
+            [
+                {"op": "NOT", "args": [first]},
+                {"op": "OR", "args": [first, base]},
+                {"op": "XOR", "args": [first, base + 1]},
+            ]
+        )
+        new_signal = base + 2
+
+    result["output"] = new_signal
+    return result
+
+
 @register_generator
 class CircuitEquivalenceGenerator(L2SpecGenerator):
     generator_id = "msc68_circuit_equivalence_v1"
@@ -71,10 +144,7 @@ class CircuitEquivalenceGenerator(L2SpecGenerator):
         equivalent = bool(rng.getrandbits(1))
         second = _copy_circuit(first)
         if equivalent:
-            inverted = variables + len(second["gates"])
-            second["gates"].append({"op": "NOT", "args": [first["output"]]})
-            second["gates"].append({"op": "NOT", "args": [inverted]})
-            second["output"] = inverted + 1
+            second = _equivalent_rewrite(rng, first, variables)
         else:
             if len(second["gates"]) > 1 and rng.getrandbits(1):
                 gate_index = rng.randrange(len(second["gates"]))

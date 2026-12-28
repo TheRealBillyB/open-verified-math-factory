@@ -67,7 +67,7 @@ class PolynomialRootsVerifier(SpecVerifierBase):
             raise CandidateParseError("polynomial expression must be a string")
         if isinstance(degree, bool) or not isinstance(degree, int) or degree < 1:
             raise CandidateParseError("degree must be a positive integer")
-        expression = sp.sympify(sp.sstr(parse_sympy_expression(expression_text)))
+        expression = sp.expand(sp.simplify(parse_sympy_expression(expression_text)))
         x = sp.Symbol("x")
         try:
             polynomial = sp.Poly(expression, x)
