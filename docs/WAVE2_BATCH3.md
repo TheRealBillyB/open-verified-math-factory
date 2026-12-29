@@ -1,6 +1,7 @@
 # Wave 2 — Batch 3
 
-**Status:** Implemented and pending external review.
+**Status:** Implemented and reviewed; Wave 2 Batch 4 completes the 60/60
+main-branch milestone and builds L3-first steps for all new families.
 
 ## Scope
 

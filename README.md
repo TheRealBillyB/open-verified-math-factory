@@ -3,7 +3,7 @@
 Code and deterministic verification tooling for generating a clean, diverse,
 machine-verified synthetic mathematics dataset.
 
-**Status:** Wave 1 complete; Wave 2 Batches 1–2 reviewed; Wave 2 Batch 3 implemented and pending external review.
+**Status:** Wave 1 complete; Wave 2 Batches 1–3 reviewed; Wave 2 Batch 4 implemented and pending external review.
 
 ## Documentation
 
@@ -21,6 +21,7 @@ machine-verified synthetic mathematics dataset.
 - [Wave 2 Batch 1](docs/WAVE2_BATCH1.md)
 - [Wave 2 Batch 2](docs/WAVE2_BATCH2.md)
 - [Wave 2 Batch 3](docs/WAVE2_BATCH3.md)
+- [Wave 2 Batch 4](docs/WAVE2_BATCH4.md)
 - [Persistent dedup recommendation](docs/PERSISTENT_DEDUP.md)
 - [Licensing options and decision register](docs/LICENSING.md)
 - [1M dedup benchmark result](benchmarks/results/dedup_1m.json)

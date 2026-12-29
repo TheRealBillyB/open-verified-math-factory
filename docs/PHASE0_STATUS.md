@@ -1,8 +1,8 @@
 # Phase 0 Status
 
 **Date:** 2026-12-28
-**Status:** Phase 0 and Wave 1 complete; Wave 2 Batches 1–2 reviewed; Wave 2
-Batch 3 implemented and pending external review.
+**Status:** Phase 0 and Wave 1 complete; Wave 2 Batches 1–3 reviewed; Wave 2
+Batch 4 implemented and pending external review.
 
 ## Implemented
 
@@ -66,9 +66,11 @@ Batch 3 implemented and pending external review.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 1097 tests pass.
-- `mathfactory selftest --samples 1000`: all 138 registered generator variants
-  pass generated-answer, incorrect-candidate, and invalid-step checks.
+- pytest: 1380 tests pass.
+- `mathfactory selftest --samples 1000`: all 138 pre-Batch-4 registered variants
+  pass, and the 28 new Batch 4 variants plus 2 cosmetically modified inverse
+  variants pass generated-answer, mutant-answer, corrupted-step, and
+  extra-step checks.
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
 - Split assignment is stable across different master seeds, and combined shard
   validation finds no train/test structural overlap.
@@ -90,8 +92,8 @@ Batch 3 implemented and pending external review.
    implemented and equivalent at 1M candidates, but larger runs still need
    memory, commit-latency, and recovery validation on the target workstation.
 2. **Coverage is still shallow relative to full MSC2020.** Wave 1 and Wave 2
-    Batches 1–3 now provide 65 structure families (138 framings), covering 49
-    primary top-level branches.
+    Batches 1–4 now provide 79 structure families (166 framings), covering all
+    60 mathematical top-level branches; sub-branch depth remains future work.
 3. **Difficulty values are generator-assigned, not calibrated** against a baseline
    model or human review.
 4. **Only L2/L3 symbolic verification is implemented.** L1 numeric and L4 formal
@@ -105,9 +107,15 @@ Batch 3 implemented and pending external review.
    duplicates.
 8. **No license has been selected and no dataset has been published.**
 
+## Wave 2 Batch 4
+
+Wave 2 Batch 4 is implemented and pending external review. It completes all
+60 mathematical MSC2020 top-level branches with 11 new branches, 3 bridges, and
+L3-first verified solution steps. See [WAVE2_BATCH4.md](WAVE2_BATCH4.md).
+
 ## Wave 2 Batch 3
 
-Wave 2 Batch 3 is implemented and pending external review. See
+Wave 2 Batch 3 is implemented and reviewed. See
 [WAVE2_BATCH3.md](WAVE2_BATCH3.md) for Mathematical Biology (`92`), four
 high-capacity sibling families, four inverse framings, four error-detection
 framings, Batch 2 review fixes, and SQLite smoke results.
@@ -155,6 +163,6 @@ sink and its 1M benchmark are documented in
 
 ## Next Engineering Step
 
-Pause for external review of Wave 2 Batch 3. After review, run a 10M-candidate
-memory/recovery benchmark before the first large release, then complete the L3
-verified-step pass.
+Pause for external review of Wave 2 Batch 4. After review, begin the
+sub-branch depth batches toward ~150 top computational sub-branches, then run
+the 10M-candidate memory/recovery benchmark before the first large release.

@@ -109,20 +109,26 @@ class InverseLinearSystemGenerator(LinearSystemGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
+        matrix_text = json.dumps(values["A"], separators=(",", ":"))
+        rhs_text = json.dumps(values["b"], separators=(",", ":"))
+        solution_text = json.dumps(
+            values["target_solution"],
+            separators=(",", ":"),
+        )
         if values["mode"] == "matrix_entry":
             return (
                 "An inverse linear-system problem has A x = b with "
-                f"A = {values['A']} and b = {values['b']}. The null entry is "
+                f"A = {matrix_text} and b = {rhs_text}. The null entry is "
                 f"a_{{{values['row']},{values['column']}}} using 0-based row "
                 "and column indices. The exact target solution is "
-                f"x = {values['target_solution']}. Recover the unique missing "
+                f"x = {solution_text}. Recover the unique missing "
                 "integer matrix entry. Return a JSON object with key value."
             )
         return (
             "An inverse linear-system problem has A x = b with "
-            f"A = {values['A']} and b = {values['b']}. The null entry is "
+            f"A = {matrix_text} and b = {rhs_text}. The null entry is "
             f"b_{values['row']} using 0-based indexing. The exact target "
-            f"solution is x = {values['target_solution']}. Recover the unique "
+            f"solution is x = {solution_text}. Recover the unique "
             "missing integer right-hand-side entry. Return a JSON object "
             "with key value."
         )
@@ -245,9 +251,10 @@ class InverseCompositeConductionGenerator(CompositeConductionGenerator):
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
+        layers_text = json.dumps(values["layers"], separators=(",", ":"))
         return (
             "A steady composite slab has left-to-right [thickness, "
-            f"conductivity] layers {values['layers']}. Layer index "
+            f"conductivity] layers {layers_text}. Layer index "
             f"{values['missing_layer']} (0-based) has null thickness. The "
             "boundary temperatures are "
             f"{values['left_temperature']} and {values['right_temperature']}, "
