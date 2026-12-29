@@ -174,6 +174,11 @@ def load_builtin_plugins() -> None:
         "mathfactory.verifiers.celestial_mechanics",
         "mathfactory.verifiers.geophysics",
         "mathfactory.verifiers.bridges_wave2_batch4",
+        "mathfactory.verifiers.number_theory_depth",
+        "mathfactory.verifiers.linear_algebra_depth",
+        "mathfactory.verifiers.calculus_depth",
+        "mathfactory.verifiers.probability_depth",
+        "mathfactory.verifiers.statistics_depth",
         "mathfactory.generators.linear_algebra",
         "mathfactory.generators.combinatorics",
         "mathfactory.generators.calculus",
@@ -242,6 +247,11 @@ def load_builtin_plugins() -> None:
         "mathfactory.generators.celestial_mechanics",
         "mathfactory.generators.geophysics",
         "mathfactory.generators.bridges_wave2_batch4",
+        "mathfactory.generators.number_theory_depth",
+        "mathfactory.generators.linear_algebra_depth",
+        "mathfactory.generators.calculus_depth",
+        "mathfactory.generators.probability_depth",
+        "mathfactory.generators.statistics_depth",
     ):
         importlib.import_module(module_name)
     _BUILTINS_LOADED = True

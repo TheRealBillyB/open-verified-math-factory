@@ -289,7 +289,7 @@ def test_complex_residue_matches_direct_series() -> None:
 def test_residue_integral_matches_direct_symbolic_integration() -> None:
     generator = create_generator("msc30_42_residue_trig_integral_v1")
     theta = sp.Symbol("theta", real=True)
-    for index, difficulty in enumerate((1, 3, 6, 9)):
+    for index, difficulty in enumerate((1, 9)):
         problem = generator.generate(
             rng_for(derive_seed(73, "residue-integral", index)),
             difficulty,

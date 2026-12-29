@@ -1,8 +1,8 @@
 # Phase 0 Status
 
-**Date:** 2026-12-28
+**Date:** 2026-12-29
 **Status:** Phase 0 and Wave 1 complete; Wave 2 Batches 1–3 reviewed; Wave 2
-Batch 4 implemented and pending external review.
+Batch 4 and Depth Batch 1 implemented and pending external review.
 
 ## Implemented
 
@@ -66,11 +66,11 @@ Batch 4 implemented and pending external review.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 1371 tests pass.
-- `mathfactory selftest --samples 1000`: all 138 pre-Batch-4 registered variants
-  pass, and the 28 new Batch 4 variants plus 2 cosmetically modified inverse
-  variants pass generated-answer, mutant-answer, corrupted-step, and
-  extra-step checks.
+- pytest: 1657 tests pass.
+- `mathfactory selftest --samples 1000`: all 166 Batch-4-era registered variants
+  pass, and the 30 new Depth Batch 1 variants pass generated-answer,
+  mutant-answer, corrupted-step, and extra-step checks. All 196 registered
+  variants now have 1,000-sample validation.
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
 - Split assignment is stable across different master seeds, and combined shard
   validation finds no train/test structural overlap.
@@ -91,9 +91,11 @@ Batch 4 implemented and pending external review.
 1. **SQLite is benchmarked at 1M, not yet at 10M–30M.** The persistent backend is
    implemented and equivalent at 1M candidates, but larger runs still need
    memory, commit-latency, and recovery validation on the target workstation.
-2. **Coverage is still shallow relative to full MSC2020.** Wave 1 and Wave 2
-    Batches 1–4 now provide 79 structure families (166 framings), covering all
-    60 mathematical top-level branches; sub-branch depth remains future work.
+2. **Coverage is still shallow relative to full MSC2020.** Wave 1, Wave 2
+    Batches 1–4, and Depth Batch 1 now provide 94 structure families (196
+    variants), covering all 60 mathematical top-level branches and the first
+    15 deeper computational sub-branches; broader sub-branch depth remains
+    future work.
 3. **Difficulty values are generator-assigned, not calibrated** against a baseline
    model or human review.
 4. **Only L2/L3 symbolic verification is implemented.** L1 numeric and L4 formal
@@ -106,6 +108,13 @@ Batch 4 implemented and pending external review.
    generator needs structural-key review to avoid both false merges and missed
    duplicates.
 8. **No license has been selected and no dataset has been published.**
+
+## Depth Batch 1
+
+Depth Batch 1 is implemented and pending independent review. It adds 15
+L3-first computational sub-branch families (30 variants) across `11`, `15`,
+`26`, `60`, and `62`, bringing the collection to 94 structure families and 196
+registered variants. See [DEPTH_BATCH1.md](DEPTH_BATCH1.md).
 
 ## Wave 2 Batch 4
 
@@ -163,6 +172,7 @@ sink and its 1M benchmark are documented in
 
 ## Next Engineering Step
 
-Pause for external review of Wave 2 Batch 4. After review, begin the
-sub-branch depth batches toward ~150 top computational sub-branches, then run
-the 10M-candidate memory/recovery benchmark before the first large release.
+Pause for external review of Wave 2 Batch 4 and Depth Batch 1. After review,
+continue with additional L3-first computational sub-branch depth batches toward
+~150 top computational sub-branches, then run the 10M-candidate
+memory/recovery benchmark before the first large release.

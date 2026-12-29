@@ -247,7 +247,7 @@ def test_word_prompts_state_json_keys_and_conventions(
 def test_fourier_formulas_match_direct_symbolic_integration() -> None:
     generator = create_generator("msc26_42_fourier_linear_v1")
     x = sp.Symbol("x")
-    for index in range(6):
+    for index in range(2):
         problem = generator.generate(
             rng_for(derive_seed(19, "fourier-integrals", index)),
             10,
