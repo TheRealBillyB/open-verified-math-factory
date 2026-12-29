@@ -135,7 +135,7 @@ class SeismicRayWordProblemGenerator(SeismicRayGenerator):
             f"p = {values['ray_parameter']}. The layers, ordered from top to "
             f"bottom, have [thickness, velocity] = {values['layers']}. For "
             "each layer use q_i = sqrt(1/v_i^2-p^2), horizontal distance "
-            "h_i*p/q_i, and travel time h_i*(1/v_i)/q_i. Find all vertical "
+            "h_i*p/q_i, and travel time h_i/(v_i^2*q_i). Find all vertical "
             "slownesses, total horizontal distance, and total travel time. "
             "Return JSON with keys ray_parameter, vertical_slownesses, "
             "horizontal_distance, and travel_time, using exact rational "

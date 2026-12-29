@@ -10,15 +10,15 @@ from ..verification import CandidateParseError
 from .batch4_common import L3SpecVerifierBase, step_text
 from .wave2_common import fraction_text, fraction_value
 
-# Generator maxima at difficulty 10: hypergeometric parameters 55; binomial
-# trials/count and geometric count 400; negative-binomial failures 400 and count
-# 800. These bounds leave generous headroom while keeping comb/powers practical.
+# Practical generator maxima at difficulty 10: hypergeometric parameters 55;
+# distribution trials/counts and negative-binomial successes 25. These bounds
+# keep exact probabilities readable while leaving ample structure capacity.
 MAX_HYPERGEOMETRIC_PARAMETER = 100
-MAX_BINOMIAL_TRIALS = 500
-MAX_BINOMIAL_COUNT = 500
-MAX_GEOMETRIC_COUNT = 500
-MAX_NEGATIVE_BINOMIAL_FAILURES = 500
-MAX_NEGATIVE_BINOMIAL_COUNT = 1_000
+MAX_BINOMIAL_TRIALS = 25
+MAX_BINOMIAL_COUNT = 25
+MAX_GEOMETRIC_COUNT = 25
+MAX_NEGATIVE_BINOMIAL_SUCCESSES = 25
+MAX_NEGATIVE_BINOMIAL_COUNT = 25
 
 
 @register_verifier
@@ -153,23 +153,23 @@ class DiscreteDistributionVerifier(L3SpecVerifierBase):
             mean = 1 / p
             variance = (1 - p) / (p * p)
         else:
-            failures = inputs.get("failures")
+            successes = inputs.get("successes")
             count = inputs.get("count")
             if (
-                isinstance(failures, bool)
-                or not isinstance(failures, int)
-                or failures < 1
-                or failures > MAX_NEGATIVE_BINOMIAL_FAILURES
+                isinstance(successes, bool)
+                or not isinstance(successes, int)
+                or successes < 1
+                or successes > MAX_NEGATIVE_BINOMIAL_SUCCESSES
                 or isinstance(count, bool)
                 or not isinstance(count, int)
-                or not failures <= count <= MAX_NEGATIVE_BINOMIAL_COUNT
+                or not successes <= count <= MAX_NEGATIVE_BINOMIAL_COUNT
             ):
                 raise CandidateParseError("invalid negative-binomial parameters")
             probability = (
-                math.comb(count - 1, failures - 1) * p**failures * (1 - p) ** (count - failures)
+                math.comb(count - 1, successes - 1) * p**successes * (1 - p) ** (count - successes)
             )
-            mean = failures / p
-            variance = failures * (1 - p) / (p * p)
+            mean = successes / p
+            variance = successes * (1 - p) / (p * p)
         answer = {
             "distribution": mode,
             "mean": fraction_text(mean),

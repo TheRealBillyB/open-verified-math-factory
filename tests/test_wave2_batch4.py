@@ -275,6 +275,14 @@ def test_seismic_vertical_travel_time_at_zero_ray_parameter() -> None:
     assert result.passed, result.errors
 
 
+def test_seismic_word_prompt_uses_squared_velocity() -> None:
+    for generator_id in ("msc86_seismic_ray_v1", "msc86_seismic_ray_word_v1"):
+        generator = create_generator(generator_id)
+        problem = generator.generate(rng_for(derive_seed(5, generator.seed_scope, 0)), 4)
+        assert "v_i^2" in problem.problem
+        assert "h_i/(v_i^2*q_i)" in problem.problem
+
+
 def test_kepler_period_ratios_include_gravitational_parameters() -> None:
     generator = create_generator("msc85_kepler_orbit_v1")
     problem = generator.generate(rng_for(derive_seed(7, "kepler-mu", 0)), 5)
@@ -322,7 +330,7 @@ def test_surface_word_prompt_uses_orientation_words() -> None:
 
 def test_wave2_batch4_registry_and_msc_milestone() -> None:
     registered = set(generator_ids())
-    assert len(registered) == 196
+    assert len(registered) == 230
     assert set(_all_generator_ids()).issubset(registered)
     primaries = {create_generator(generator_id).msc_primary[:2] for generator_id in registered}
     expected = {
@@ -389,7 +397,7 @@ def test_wave2_batch4_registry_and_msc_milestone() -> None:
     }
     assert len(expected) == 60
     assert primaries == expected
-    assert len({create_generator(gid).structure_family for gid in registered}) == 94
+    assert len({create_generator(gid).structure_family for gid in registered}) == 111
 
 
 def test_wave2_batch4_verifiers_have_no_eval_or_sympify() -> None:

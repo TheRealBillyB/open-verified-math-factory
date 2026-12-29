@@ -71,7 +71,7 @@ results.
 **Goal:** Expand across the long tail of specialized MSC2020 branches and sub-branches, lift temporary soft caps, and raise the mathematical ceiling by deepening every major branch until automatic saturation triggers.
 
 - [x] **Broad MSC2020 coverage:** Target **~50–55** of the 60 problem-solving top-level MSC2020 classes (excluding meta classes `00`, `01`, `97`), expanding into specialized areas such as Category Theory (`18`), Algebraic Geometry (`14`), Functional Analysis (`46`), Operator Theory (`47`), Calculus of Variations (`49`), Dynamical Systems & Ergodic Theory (`37`), Special Functions (`33`), Integral Equations (`45`), and Mathematical Physics. Wave 2 Batch 4 completes all **60 / 60** mathematical top-level branches; see [WAVE2_BATCH4.md](WAVE2_BATCH4.md).
-- [ ] **Multi-family depth (solving diminishing returns):** Grow each major branch from 1 initial family to **5–10+ distinct problem families** (targeting **150–250+ families** total), so volume comes from real mathematical breadth rather than repeating one template. Depth Batch 1 begins this pass with 15 additional computational families across `11`, `15`, `26`, `60`, and `62`; the collection now has **94 structure families and 196 variants**.
+- [ ] **Multi-family depth (solving diminishing returns):** Grow each major branch from 1 initial family to **5–10+ distinct problem families** (targeting **150–250+ families** total), so volume comes from real mathematical breadth rather than repeating one template. Depth Batch 1 begins this pass with 15 additional computational families across `11`, `15`, `26`, `60`, and `62`; the collection now has **94 structure families and 196 variants**. Depth Batch 2 adds 16 more families across `05B/05C`, `11B/11N`, `13P`, `15B`, `20D`, `26C`, `34B`, `35L`, `51N`, `60G`, `62E`, `65D`, `65F`, and `90B`, bringing the collection to **111 structure families and 230 variants**.
 - [x] **Richer task framings per structure:** Add `inverse` ("given the output, recover the missing parameter/constraint") and `error_detection` ("identify the invalid step in a flawed derivation") alongside `symbolic` and `word_problem` (within the 3–5 per-structure framing cap). First four inverse and four error-detection framings are implemented in [WAVE2_BATCH3.md](WAVE2_BATCH3.md).
 - [ ] **Formal proofs:** Add `L4_FORMAL_PROOF` (Lean 4) generators/checkers for proof-centric and abstract branches where symbolic CAS alone isn't enough (abstract algebra, real analysis, topology, logic, category/operator theory).
 - [ ] **Cross-Branch Bridges:** Scale to **30–50+ cross-branch bridge families**, including 3-way compositions across algebra, analysis, geometry/topology, probability, and discrete math.
@@ -101,8 +101,18 @@ L3-first verified solution steps, and SQLite smoke results.
 See [DEPTH_BATCH1.md](DEPTH_BATCH1.md) for the first 15 L3-first computational
 sub-branch families across `11`, `15`, `26`, `60`, and `62`, including exact
 Diophantine/Pell methods, matrix decompositions, multivariable integration,
-discrete distributions, and OLS regression. The collection now has 94
-structure families and 196 registered variants.
+discrete distributions, and OLS regression. The collection at that milestone
+had 94 structure families and 196 registered variants.
+
+### Depth Batch 2 (Implemented; Pending Independent Review)
+See [DEPTH_BATCH2.md](DEPTH_BATCH2.md) for 16 L3-first families covering designs,
+graph spanning trees, modular sequences, multiplicative functions, resultants,
+special matrices, finite groups, Sturm roots, BVP/Green functions, wave
+solutions, circle geometry, gambler's ruin, order statistics/contingency,
+quadrature, iterative linear algebra, and network flows. An additional `05D`
+Turan-graph family compensates for the pre-existing `05C50` bridge, so the
+milestone reaches 90 three-character sub-branches. The collection now has 111
+structure families and 230 registered variants.
 
 ---
 

@@ -162,31 +162,33 @@ class DiscreteDistributionGenerator(L3SpecGenerator):
         difficulty: int,
     ) -> tuple[dict[str, Any], str, tuple[str, ...], str]:
         mode = ("binomial", "geometric", "negative_binomial")[(difficulty // 3) % 3]
-        bound = 200 + 20 * difficulty
-        p = Fraction(rng.randint(1, bound - 1), bound)
+        probability_denominator = 50 + 5 * difficulty
+        denominator = rng.randint(2, probability_denominator)
+        p = Fraction(rng.randint(1, denominator - 1), denominator)
+        count_bound = 20 + difficulty // 2
         parameters = {"distribution": mode, "p": fraction_text(p)}
         if mode == "binomial":
-            trials = rng.randint(1, bound)
+            trials = rng.randint(1, count_bound)
             count = rng.randint(0, trials)
             probability = math.comb(trials, count) * p**count * (1 - p) ** (trials - count)
             mean = trials * p
             variance = trials * p * (1 - p)
             parameters.update({"trials": trials, "count": count})
         elif mode == "geometric":
-            count = rng.randint(1, bound)
+            count = rng.randint(1, count_bound)
             probability = (1 - p) ** (count - 1) * p
             mean = 1 / p
             variance = (1 - p) / (p * p)
             parameters["count"] = count
         else:
-            failures = rng.randint(1, bound)
-            count = failures + rng.randint(0, bound)
+            successes = rng.randint(1, count_bound)
+            count = rng.randint(successes, count_bound)
             probability = (
-                math.comb(count - 1, failures - 1) * p**failures * (1 - p) ** (count - failures)
+                math.comb(count - 1, successes - 1) * p**successes * (1 - p) ** (count - successes)
             )
-            mean = failures / p
-            variance = failures * (1 - p) / (p * p)
-            parameters.update({"failures": failures, "count": count})
+            mean = successes / p
+            variance = successes * (1 - p) / (p * p)
+            parameters.update({"successes": successes, "count": count})
         answer = {
             "distribution": mode,
             "mean": fraction_text(mean),
@@ -228,7 +230,7 @@ class DiscreteDistributionGenerator(L3SpecGenerator):
             )
         else:
             question = (
-                f"For a negative-binomial(r={values['failures']}, "
+                f"For a negative-binomial(r={values['successes']}, "
                 f"p={values['p']}) random variable counting trials through "
                 f"the r-th success, compute P(X={values['count']}), E[X], "
                 "and Var(X)."
@@ -263,7 +265,7 @@ class DiscreteDistributionWordProblemGenerator(DiscreteDistributionGenerator):
         else:
             question = (
                 f"A negative-binomial experiment with success probability "
-                f"{values['p']} stops at success r={values['failures']}. "
+                f"{values['p']} stops at success r={values['successes']}. "
                 f"Find the probability that this occurs on trial "
                 f"{values['count']}, plus the mean and variance."
             )

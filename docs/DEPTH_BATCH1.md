@@ -139,7 +139,7 @@ quadratic-form probe produced 17,274 distinct keys; all other families used
 | Multiple integral | 10,000 / 10,000 |
 | Green/flux | 10,000 / 10,000 |
 | Hypergeometric/Bayes | 10,000 / 10,000 |
-| Discrete distribution | 9,996 / 10,000 |
+| Discrete distribution | 9,507 / 10,000 |
 | OLS regression | 10,000 / 10,000 |
 
 The default pytest high-capacity probe uses 150 draws per symbolic variant;
@@ -158,6 +158,16 @@ larger probes stay outside the default suite so routine testing remains fast.
   extra-step rejection, RLVR round-trips, framing/split parity, sub-branch MSC
   codes, high-capacity structure spaces, and registry counts.
 - The package builds successfully.
+
+## Post-Batch Quick Fixes
+
+The seismic word prompt now uses the corrected travel-time formula, and the
+60E05 discrete-distribution family now keeps counts at or below 25, labels the
+negative-binomial parameter `successes`, and uses reduced probabilities with
+denominators at most 100. The revised discrete-distribution construction still
+has more than 10,000 possible structures; the finite-sample probe above shows
+9,507 distinct keys in 10,000 draws. See
+[DEPTH_BATCH2.md](DEPTH_BATCH2.md) for the shared validation.
 
 ## SQLite Smoke Generation
 

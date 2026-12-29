@@ -236,9 +236,9 @@ def test_depth_batch1_high_difficulty_structure_capacity(generator_id: str) -> N
 
 def test_depth_batch1_registry_counts() -> None:
     registered = set(generator_ids())
-    assert len(registered) == 196
+    assert len(registered) == 230
     assert set(_all_generator_ids()).issubset(registered)
-    assert len({create_generator(gid).structure_family for gid in registered}) == 94
+    assert len({create_generator(gid).structure_family for gid in registered}) == 111
 
 
 def _derive(verifier_id: str, spec: dict[str, object]) -> tuple[object, tuple[str, ...]]:
@@ -344,6 +344,31 @@ def test_bayes_probabilities_stay_in_unit_interval() -> None:
             assert 0 <= Fraction(values["likelihood_h"]) <= 1
             assert 0 <= Fraction(values["likelihood_not_h"]) <= 1
             assert 0 < Fraction(values["prior"]) < 1
+
+
+def test_discrete_distribution_uses_practical_counts_and_success_label() -> None:
+    generator = create_generator("msc60_discrete_distribution_v1")
+    for difficulty in (1, 3, 6, 8, 10):
+        problem = generator.generate(
+            rng_for(derive_seed(612, generator.seed_scope, difficulty)),
+            difficulty,
+        )
+        values = problem.problem_spec["inputs"]
+        assert Fraction(values["p"]).denominator <= 100
+        if values["distribution"] == "binomial":
+            assert 1 <= values["trials"] <= 25
+            assert 0 <= values["count"] <= values["trials"]
+        elif values["distribution"] == "geometric":
+            assert 1 <= values["count"] <= 25
+        else:
+            assert 1 <= values["successes"] <= 25
+            assert values["successes"] <= values["count"] <= 25
+            assert "failures" not in values
+        parameters_step = json.loads(problem.solution_steps[0])["value"]
+        assert parameters_step == values
+        if values["distribution"] == "negative_binomial":
+            assert "successes" in parameters_step
+            assert "failures" not in parameters_step
 
 
 def test_bayes_verifier_rejects_probability_above_one() -> None:
