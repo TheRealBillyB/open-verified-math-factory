@@ -122,16 +122,16 @@ class ClosedSurfaceClassificationWordProblemGenerator(ClosedSurfaceClassificatio
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
+        orientation = "orientable" if values["orientable"] else "non-orientable"
         return (
             "A closed connected 2-manifold has a finite CW decomposition "
             f"with {values['vertices']} vertices, {values['edges']} edges, "
-            f"and {values['faces']} faces. It is marked "
-            f"orientable={values['orientable']}. Use chi = V-E+F and the "
-            "classification of closed surfaces to find chi, the genus or "
-            "crosscap number, and the surface name. Return JSON with keys "
-            "euler_characteristic, orientable, genus (0 for non-orientable), "
-            "crosscap (0 for orientable), and classification using the "
-            "standard names sphere, torus, connected_sum_of_{g}_tori, "
-            "real_projective_plane, klein_bottle, or "
-            "connected_sum_of_{k}_projective_planes."
+            f"and {values['faces']} faces. It is {orientation}. Use "
+            "chi = V-E+F and the classification of closed surfaces to find "
+            "chi, the genus or crosscap number, and the surface name. Return "
+            "JSON with keys euler_characteristic, orientable, genus (0 for "
+            "non-orientable), crosscap (0 for orientable), and "
+            "classification using the standard names sphere, torus, "
+            "connected_sum_of_{g}_tori, real_projective_plane, "
+            "klein_bottle, or connected_sum_of_{k}_projective_planes."
         )

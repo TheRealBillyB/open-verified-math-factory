@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import random
 from typing import Any
 
@@ -7,6 +8,40 @@ import sympy as sp
 
 from ..registry import register_generator
 from .batch4_common import L3SpecGenerator, json_answer, step_text
+
+
+def _power_parts(
+    x: sp.Symbol,
+    y: sp.Symbol,
+    power: int,
+) -> tuple[sp.Expr, sp.Expr]:
+    real = 0
+    imaginary = 0
+    for index in range(power + 1):
+        coefficient = math.comb(power, index) * x ** (power - index) * y**index
+        if index % 4 == 0:
+            real += coefficient
+        elif index % 4 == 1:
+            imaginary += coefficient
+        elif index % 4 == 2:
+            real -= coefficient
+        else:
+            imaginary -= coefficient
+    return real, imaginary
+
+
+def _real_imag_parts(
+    coefficients: list[tuple[int, int]],
+    x: sp.Symbol,
+    y: sp.Symbol,
+) -> tuple[sp.Expr, sp.Expr]:
+    real_total = 0
+    imaginary_total = 0
+    for power, (real, imaginary) in enumerate(coefficients):
+        real_part, imaginary_part = _power_parts(x, y, power)
+        real_total += real * real_part - imaginary * imaginary_part
+        imaginary_total += real * imaginary_part + imaginary * real_part
+    return sp.expand(real_total), sp.expand(imaginary_total)
 
 
 def _terms(expression: sp.Expr, x: sp.Symbol, y: sp.Symbol) -> list[list[object]]:
@@ -65,13 +100,8 @@ class HarmonicPolynomialGenerator(L3SpecGenerator):
             if index == degree:
                 real = rng.choice([value for value in range(-bound, bound + 1) if value])
             coefficients.append((real, imaginary))
-        x, y = sp.symbols("x y", real=True)
-        expression = sum(
-            (real + sp.I * imaginary) * (x + sp.I * y) ** index
-            for index, (real, imaginary) in enumerate(coefficients)
-        )
-        u = sp.expand(sp.re(expression))
-        v = sp.expand(sp.im(expression))
+        x, y = sp.symbols("x y")
+        u, v = _real_imag_parts(coefficients, x, y)
         u_terms = _terms(u, x, y)
         v_terms = _terms(v, x, y)
         points = [

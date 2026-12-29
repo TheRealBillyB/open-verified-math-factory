@@ -1,6 +1,7 @@
 # Wave 2 — Batch 4
 
-**Status:** Implemented and pending external review.
+**Status:** Implemented with post-audit physics/orientation fixes; pending
+external review.
 
 ## Milestone
 
@@ -114,14 +115,34 @@ and the rest used 10,000.
 Repeated keys in the finite 10,000-draw samples are birthday collisions within
 spaces that are still larger than 10,000 by construction.
 
+## Post-Audit Review Fixes
+
+- Seismic travel time now uses the physical formula
+  `T_i = h_i/(v_i^2*q_i)`, including a `p=0` regression test that reduces to
+  `sum_i h_i/v_i`.
+- Kepler period ratios now include each orbit's gravitational parameter:
+  `(T_i/T_0)^2 = (a_i/a_0)^3 * (mu_0/mu_i)`.
+- Free-resolution presentation matrices are now target-by-source `m by r`
+  matrices with full column rank, so they genuinely represent
+  `Z^r -> Z^m`.
+- Exterior-form generation enforces `deg(alpha)+deg(beta) <= n`, avoiding
+  dimension-forced zero wedge products.
+- The surface word framing renders "orientable" or "non-orientable" rather
+  than Python booleans.
+- Harmonic-polynomial and pluriharmonic generation now use direct exact
+  polynomial coefficient arithmetic, and the default high-capacity test uses
+  150 symbolic-family draws so the full suite stays fast.
+
 ## Validation
 
 - Ruff: all checks pass.
-- pytest: **1,380 tests pass**.
+- pytest: **1,371 tests pass**.
 - `run_selftest` (the engine behind `mathfactory selftest`) with
   `--samples 1000`: all **28 new Batch 4 variants** and the two cosmetically
   modified inverse variants pass generated-answer, mutant-answer,
-  corrupted-step, and extra-step checks (**30,000 samples**).
+  corrupted-step, and extra-step checks (**30,000 samples**). The 12 variants
+  affected by the post-audit physics/orientation fixes were rerun for another
+  1,000 samples each after those fixes.
 - The full pre-Batch-4 138-variant self-test remains green from Batch 3.
 - The verifier package contains no `eval(...)` or `sp.sympify(...)` calls.
 - The package builds successfully.
@@ -137,20 +158,20 @@ window was not reached, so no saturation stops were expected or observed.
 
 | Family | Written / attempted | Unique-structure rate | Time |
 |---|---:|---:|---:|
-| Free-resolution K0 | 196/200 | 0.490 | 0.649 s |
-| Heisenberg group | 200/200 | 0.500 | 0.259 s |
-| Harmonic polynomials | 187/200 | 0.500 | 9.888 s |
-| Wirtinger/Levi forms | 196/200 | 0.500 | 0.586 s |
-| Padé approximation | 200/200 | 0.500 | 0.436 s |
-| Cyclic harmonic analysis | 200/200 | 0.500 | 0.306 s |
-| Closed surfaces | 200/200 | 0.500 | 0.198 s |
-| Exterior forms | 166/200 | 0.500 | 0.536 s |
-| Boltzmann/Ising systems | 200/200 | 0.500 | 0.258 s |
-| Keplerian orbits | 200/200 | 0.500 | 0.395 s |
-| Layered seismic rays | 200/200 | 0.500 | 0.267 s |
-| Lie-group forms bridge | 200/200 | 0.500 | 0.332 s |
-| Pluriharmonic bridge | 185/200 | 0.500 | 4.229 s |
-| Kepler–Padé–Newton bridge | 200/200 | 0.500 | 0.664 s |
+| Free-resolution K0 | 196/200 | 0.490 | 0.713 s |
+| Heisenberg group | 200/200 | 0.500 | 0.251 s |
+| Harmonic polynomials | 187/200 | 0.500 | 1.737 s |
+| Wirtinger/Levi forms | 196/200 | 0.500 | 0.583 s |
+| Padé approximation | 200/200 | 0.500 | 0.415 s |
+| Cyclic harmonic analysis | 200/200 | 0.500 | 0.293 s |
+| Closed surfaces | 200/200 | 0.500 | 0.189 s |
+| Exterior forms | 160/200 | 0.500 | 0.543 s |
+| Boltzmann/Ising systems | 200/200 | 0.500 | 0.246 s |
+| Keplerian orbits | 200/200 | 0.500 | 0.400 s |
+| Layered seismic rays | 200/200 | 0.500 | 0.274 s |
+| Lie-group forms bridge | 200/200 | 0.500 | 0.312 s |
+| Pluriharmonic bridge | 185/200 | 0.500 | 1.002 s |
+| Kepler–Padé–Newton bridge | 200/200 | 0.500 | 0.635 s |
 
 All verification yields were 1.0, and every written row was
 `L3_STEPS_SYMBOLIC`. Rejections were exact-duplicate or near-duplicate dedup

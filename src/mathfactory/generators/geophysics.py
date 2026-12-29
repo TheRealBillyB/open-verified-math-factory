@@ -58,7 +58,7 @@ class SeismicRayGenerator(L3SpecGenerator):
             layers.append([fraction_text(thickness), fraction_text(velocity)])
             slownesses.append(slowness)
             horizontal_distance += thickness * horizontal / vertical
-            travel_time += thickness * hypotenuse / vertical
+            travel_time += thickness / (velocity * velocity * slowness)
         spec = {
             "spec_version": 1,
             "task_type": "seismic_ray",
@@ -115,9 +115,9 @@ class SeismicRayGenerator(L3SpecGenerator):
             f"{values['layers']}. In layer i the vertical slowness is "
             "q_i = sqrt(1/v_i^2 - p^2), the horizontal offset contribution "
             "is h_i*p/q_i, and the travel-time contribution is "
-            "h_i*(1/v_i)/q_i. Compute every q_i in layer order, the total "
+            "h_i/(v_i^2*q_i). Compute every q_i in layer order, the total "
             "horizontal distance sum_i h_i*p/q_i, and the total travel time "
-            "sum_i h_i*(1/v_i)/q_i. Return a JSON object with keys "
+            "sum_i h_i/(v_i^2*q_i). Return a JSON object with keys "
             "ray_parameter, vertical_slownesses (list in layer order), "
             "horizontal_distance, and travel_time, all exact rationals."
         )

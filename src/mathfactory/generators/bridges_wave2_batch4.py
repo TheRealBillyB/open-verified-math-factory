@@ -215,41 +215,91 @@ def _terms4(
     return result
 
 
-def _power_parts(
-    x: sp.Symbol,
-    y: sp.Symbol,
-    power: int,
-) -> tuple[sp.Expr, sp.Expr]:
-    real = 0
-    imaginary = 0
+def _power_terms(power: int) -> tuple[dict[tuple[int, int], int], dict[tuple[int, int], int]]:
+    real: dict[tuple[int, int], int] = {}
+    imaginary: dict[tuple[int, int], int] = {}
     for index in range(power + 1):
-        coefficient = math.comb(power, index) * x ** (power - index) * y**index
+        coefficient = math.comb(power, index)
+        powers = (power - index, index)
         if index % 4 == 0:
-            real += coefficient
+            real[powers] = coefficient
         elif index % 4 == 1:
-            imaginary += coefficient
+            imaginary[powers] = coefficient
         elif index % 4 == 2:
-            real -= coefficient
+            real[powers] = -coefficient
         else:
-            imaginary -= coefficient
+            imaginary[powers] = -coefficient
     return real, imaginary
 
 
-def _real_imag_parts(
+def _add_terms(*terms: dict[tuple[int, ...], int]) -> dict[tuple[int, ...], int]:
+    result: dict[tuple[int, ...], int] = {}
+    for term in terms:
+        for powers, coefficient in term.items():
+            result[powers] = result.get(powers, 0) + coefficient
+    return {powers: coefficient for powers, coefficient in result.items() if coefficient}
+
+
+def _scale_terms(
+    terms: dict[tuple[int, ...], int],
+    factor: int,
+) -> dict[tuple[int, ...], int]:
+    return {
+        powers: coefficient * factor
+        for powers, coefficient in terms.items()
+        if coefficient * factor
+    }
+
+
+def _multiply_pair(
+    first: dict[tuple[int, int], int],
+    second: dict[tuple[int, int], int],
+) -> dict[tuple[int, int, int, int], int]:
+    result: dict[tuple[int, int, int, int], int] = {}
+    for (first_x, first_y), first_coefficient in first.items():
+        for (second_x, second_y), second_coefficient in second.items():
+            powers = (first_x, first_y, second_x, second_y)
+            result[powers] = result.get(powers, 0) + first_coefficient * second_coefficient
+    return {powers: coefficient for powers, coefficient in result.items() if coefficient}
+
+
+def _real_imag_terms(
     terms: list[list[object]],
-    variables: tuple[sp.Symbol, sp.Symbol, sp.Symbol, sp.Symbol],
-) -> tuple[sp.Expr, sp.Expr]:
-    x1, y1, x2, y2 = variables
-    real_total = 0
-    imaginary_total = 0
+) -> tuple[list[list[object]], list[list[object]]]:
+    real_total: dict[tuple[int, ...], int] = {}
+    imaginary_total: dict[tuple[int, ...], int] = {}
     for (real, imaginary), (first, second) in terms:
-        first_real, first_imaginary = _power_parts(x1, y1, first)
-        second_real, second_imaginary = _power_parts(x2, y2, second)
-        monomial_real = first_real * second_real - first_imaginary * second_imaginary
-        monomial_imaginary = first_real * second_imaginary + first_imaginary * second_real
-        real_total += real * monomial_real - imaginary * monomial_imaginary
-        imaginary_total += real * monomial_imaginary + imaginary * monomial_real
-    return sp.expand(real_total), sp.expand(imaginary_total)
+        first_real, first_imaginary = _power_terms(first)
+        second_real, second_imaginary = _power_terms(second)
+        monomial_real = _add_terms(
+            _multiply_pair(first_real, second_real),
+            _scale_terms(_multiply_pair(first_imaginary, second_imaginary), -1),
+        )
+        monomial_imaginary = _add_terms(
+            _multiply_pair(first_real, second_imaginary),
+            _multiply_pair(first_imaginary, second_real),
+        )
+        real_total = _add_terms(
+            real_total,
+            _scale_terms(monomial_real, real),
+            _scale_terms(monomial_imaginary, -imaginary),
+        )
+        imaginary_total = _add_terms(
+            imaginary_total,
+            _scale_terms(monomial_imaginary, real),
+            _scale_terms(monomial_real, imaginary),
+        )
+    real_terms = [
+        [coefficient, list(powers)]
+        for powers, coefficient in sorted(real_total.items())
+        if coefficient
+    ]
+    imaginary_terms = [
+        [coefficient, list(powers)]
+        for powers, coefficient in sorted(imaginary_total.items())
+        if coefficient
+    ]
+    return real_terms, imaginary_terms
 
 
 def _complex_pair(value: sp.Expr) -> list[str]:
@@ -410,13 +460,7 @@ class PluriharmonicPolynomialBridgeGenerator(L3SpecGenerator):
                 holomorphic_terms.append([[real, imaginary], [first, second]])
         if not any(real or imaginary for (real, imaginary), _ in holomorphic_terms):
             holomorphic_terms[0][0] = [1, 0]
-        x1, y1, x2, y2 = sp.symbols("x1 y1 x2 y2", real=True)
-        real_part, imaginary_part = _real_imag_parts(
-            holomorphic_terms,
-            (x1, y1, x2, y2),
-        )
-        real_terms = _terms4(real_part, (x1, y1, x2, y2))
-        imaginary_terms = _terms4(imaginary_part, (x1, y1, x2, y2))
+        real_terms, imaginary_terms = _real_imag_terms(holomorphic_terms)
         point = [rng.randint(-bound, bound) for _ in range(4)]
         levi_real = _levi_from_terms(real_terms, point)
         levi_imaginary = _levi_from_terms(imaginary_terms, point)

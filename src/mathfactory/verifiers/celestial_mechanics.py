@@ -67,6 +67,7 @@ class KeplerOrbitVerifier(L3SpecVerifierBase):
             semi_major = -mu / (2 * energy)
             orbit_data.append(
                 {
+                    "mu": mu,
                     "energy": energy,
                     "angular_momentum": angular_momentum,
                     "eccentricity_vector": [ev_x, ev_y],
@@ -77,7 +78,11 @@ class KeplerOrbitVerifier(L3SpecVerifierBase):
                 }
             )
         base_axis = orbit_data[0]["semi_major_axis"]
-        period_ratios = [(data["semi_major_axis"] / base_axis) ** 3 for data in orbit_data]
+        base_mu = orbit_data[0]["mu"]
+        period_ratios = [
+            (data["semi_major_axis"] / base_axis) ** 3 * (base_mu / data["mu"])
+            for data in orbit_data
+        ]
         answer_orbits = []
         steps = []
         for index, data in enumerate(orbit_data):

@@ -1,45 +1,93 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from fractions import Fraction
 from typing import Any
-
-import sympy as sp
 
 from ..registry import register_verifier
 from ..verification import CandidateParseError
 from .batch4_common import L3SpecVerifierBase, step_text
+from .wave2_common import fraction_text
+
+Polynomial = dict[tuple[int, int], Fraction]
 
 
-def _terms(expression: sp.Expr, x: sp.Symbol, y: sp.Symbol) -> list[list[object]]:
-    polynomial = sp.Poly(sp.expand(expression), x, y)
-    result = []
-    for (x_power, y_power), coefficient in sorted(polynomial.terms()):
-        if coefficient:
-            result.append([int(coefficient), [x_power, y_power]])
-    return result
+def _combine(terms: Polynomial) -> Polynomial:
+    return {powers: coefficient for powers, coefficient in sorted(terms.items()) if coefficient}
 
 
-def _expression(terms: object, x: sp.Symbol, y: sp.Symbol) -> sp.Expr:
-    if not isinstance(terms, list):
-        raise CandidateParseError("polynomial terms must be a list")
-    result = 0
-    for term in terms:
+def _add(first: Polynomial, second: Polynomial) -> Polynomial:
+    result = dict(first)
+    for powers, coefficient in second.items():
+        result[powers] = result.get(powers, Fraction(0)) + coefficient
+    return _combine(result)
+
+
+def _scale(polynomial: Polynomial, factor: Fraction) -> Polynomial:
+    return _combine({powers: coefficient * factor for powers, coefficient in polynomial.items()})
+
+
+def _derivative(polynomial: Polynomial, variable: int) -> Polynomial:
+    result: Polynomial = {}
+    for (x_power, y_power), coefficient in polynomial.items():
+        power = x_power if variable == 0 else y_power
+        if power == 0:
+            continue
+        powers = (x_power - 1, y_power) if variable == 0 else (x_power, y_power - 1)
+        result[powers] = coefficient * power
+    return _combine(result)
+
+
+def _integrate(polynomial: Polynomial, variable: int) -> Polynomial:
+    result: Polynomial = {}
+    for (x_power, y_power), coefficient in polynomial.items():
+        if variable == 0:
+            powers = (x_power + 1, y_power)
+            result[powers] = coefficient / (x_power + 1)
+        else:
+            powers = (x_power, y_power + 1)
+            result[powers] = coefficient / (y_power + 1)
+    return _combine(result)
+
+
+def _evaluate(polynomial: Polynomial, x_value: int, y_value: int) -> Fraction:
+    return sum(
+        (
+            coefficient * x_value**x_power * y_value**y_power
+            for (x_power, y_power), coefficient in polynomial.items()
+        ),
+        Fraction(0),
+    )
+
+
+def _terms_text(polynomial: Polynomial) -> list[list[object]]:
+    return [
+        [fraction_text(coefficient), [x_power, y_power]]
+        for (x_power, y_power), coefficient in sorted(polynomial.items())
+    ]
+
+
+def _parse_terms(value: object) -> Polynomial:
+    if not isinstance(value, list) or len(value) > 200:
+        raise CandidateParseError("polynomial terms must be a bounded list")
+    result: Polynomial = {}
+    for term in value:
         if (
             not isinstance(term, list)
             or len(term) != 2
-            or not isinstance(term[1], list)
-            or len(term[1]) != 2
             or isinstance(term[0], bool)
             or not isinstance(term[0], int)
+            or not isinstance(term[1], list)
+            or len(term[1]) != 2
             or any(
                 isinstance(power, bool) or not isinstance(power, int) or power < 0
                 for power in term[1]
             )
         ):
             raise CandidateParseError("invalid polynomial term")
-        coefficient, powers = term
-        result += coefficient * x ** powers[0] * y ** powers[1]
-    return sp.expand(result)
+        powers = (term[1][0], term[1][1])
+        result[powers] = result.get(powers, Fraction(0)) + term[0]
+    return _combine(result)
 
 
 @register_verifier
@@ -71,27 +119,30 @@ class HarmonicPolynomialVerifier(L3SpecVerifierBase):
             )
         ):
             raise CandidateParseError("points must be integer pairs")
-        x, y = sp.symbols("x y")
-        u = _expression(inputs.get("u_terms"), x, y)
-        laplacian = sp.expand(sp.diff(u, x, 2) + sp.diff(u, y, 2))
-        if laplacian != 0:
+        u = _parse_terms(inputs.get("u_terms"))
+        laplacian = _add(
+            _derivative(_derivative(u, 0), 0),
+            _derivative(_derivative(u, 1), 1),
+        )
+        if laplacian:
             raise CandidateParseError("u is not harmonic")
-        v_x = -sp.diff(u, y)
-        v_y = sp.diff(u, x)
-        partial = sp.integrate(v_x, x)
-        g_prime = sp.expand(v_y - sp.diff(partial, y))
-        if g_prime.free_symbols - {y}:
+        u_x = _derivative(u, 0)
+        u_y = _derivative(u, 1)
+        v_x = _scale(u_y, Fraction(-1))
+        v_y = u_x
+        partial = _integrate(v_x, 0)
+        g_prime = _add(u_x, _scale(_derivative(partial, 1), Fraction(-1)))
+        if any(x_power for (x_power, _) in g_prime):
             raise CandidateParseError("Cauchy-Riemann integration failed")
-        conjugate = sp.expand(partial + sp.integrate(g_prime, y))
-        conjugate = sp.expand(conjugate - conjugate.subs({x: 0, y: 0}))
-        if sp.expand(sp.diff(conjugate, x) - v_x) != 0:
+        conjugate = _add(partial, _integrate(g_prime, 1))
+        constant = conjugate.get((0, 0), Fraction(0))
+        conjugate = _add(conjugate, {(0, 0): -constant})
+        if _derivative(conjugate, 0) != v_x:
             raise CandidateParseError("conjugate x-derivative mismatch")
-        if sp.expand(sp.diff(conjugate, y) - v_y) != 0:
+        if _derivative(conjugate, 1) != v_y:
             raise CandidateParseError("conjugate y-derivative mismatch")
-        if conjugate.subs({x: 0, y: 0}) != 0:
-            raise CandidateParseError("conjugate constant is not normalized")
-        conjugate_terms = _terms(conjugate, x, y)
-        values = [int(u.subs({x: px, y: py})) for px, py in points]
+        conjugate_terms = _terms_text(conjugate)
+        values = [fraction_text(_evaluate(u, x_value, y_value)) for x_value, y_value in points]
         answer = {
             "laplacian": 0,
             "conjugate": conjugate_terms,

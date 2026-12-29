@@ -114,8 +114,8 @@ class ExteriorFormsGenerator(L3SpecGenerator):
         term_count = 2 + difficulty // 2
         monomial_degree = 1 + difficulty // 3
         bound = 5 + 5 * difficulty
-        alpha_degree = 1 + (difficulty // 4) % dimension
-        beta_degree = 1 + ((difficulty + 1) // 4) % dimension
+        alpha_degree = 1 + (difficulty // 4) % (dimension - 1)
+        beta_degree = 1 + ((difficulty + 1) // 4) % (dimension - alpha_degree)
         omega_degree = 1 + ((difficulty + 2) // 4) % dimension
         alpha = _random_form(rng, dimension, alpha_degree, term_count, monomial_degree, bound)
         beta = _random_form(rng, dimension, beta_degree, term_count, monomial_degree, bound)

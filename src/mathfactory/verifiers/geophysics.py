@@ -38,7 +38,7 @@ class SeismicRayVerifier(L3SpecVerifierBase):
             raise CandidateParseError("problem_spec inputs must be an object")
         p = fraction_value(inputs.get("ray_parameter"), label="ray_parameter")
         layers = inputs.get("layers")
-        if p <= 0 or not isinstance(layers, list) or not 1 <= len(layers) <= 8:
+        if p < 0 or not isinstance(layers, list) or not 1 <= len(layers) <= 8:
             raise CandidateParseError("invalid seismic-ray inputs")
         slownesses = []
         horizontal_distance = Fraction(0)
@@ -56,7 +56,7 @@ class SeismicRayVerifier(L3SpecVerifierBase):
             slowness = _exact_sqrt(radicand)
             slownesses.append(slowness)
             horizontal_distance += thickness * p / slowness
-            travel_time += thickness * (1 / velocity) / slowness
+            travel_time += thickness / (velocity * velocity * slowness)
         answer = {
             "ray_parameter": fraction_text(p),
             "vertical_slownesses": [fraction_text(value) for value in slownesses],

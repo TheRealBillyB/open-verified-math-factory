@@ -11,10 +11,10 @@ from ..registry import register_generator
 from .batch4_common import L3SpecGenerator, json_answer, step_text
 
 
-def _determinant_gcd(matrix: list[list[int]], rows: int) -> int:
+def _determinant_gcd(matrix: list[list[int]], rank: int) -> int:
     result = 0
-    for columns in combinations(range(len(matrix[0])), rows):
-        minor = sp.Matrix(matrix).extract(range(rows), columns).det()
+    for rows in combinations(range(len(matrix)), rank):
+        minor = sp.Matrix(matrix).extract(rows, range(len(matrix[0]))).det()
         result = math.gcd(result, abs(int(minor)))
     return result
 
@@ -36,16 +36,18 @@ class FreeResolutionK0Generator(L3SpecGenerator):
         rng: random.Random,
         difficulty: int,
     ) -> tuple[dict[str, Any], str, tuple[str, ...], str]:
-        rows = 1 + difficulty // 4
-        columns = rows + 1 + difficulty // 3
+        source_rank = 1 + difficulty // 4
+        target_rank = source_rank + 1 + difficulty // 3
         bound = 2 + 2 * difficulty
         while True:
-            matrix = [[rng.randint(-bound, bound) for _ in range(columns)] for _ in range(rows)]
-            if sp.Matrix(matrix).rank() == rows:
+            matrix = [
+                [rng.randint(-bound, bound) for _ in range(source_rank)] for _ in range(target_rank)
+            ]
+            if sp.Matrix(matrix).rank() == source_rank:
                 break
-        rank = rows
-        k0_class = columns - rows
-        determinant = _determinant_gcd(matrix, rows)
+        rank = source_rank
+        k0_class = target_rank - source_rank
+        determinant = _determinant_gcd(matrix, source_rank)
         spec = {
             "spec_version": 1,
             "task_type": "free_resolution_k0",
@@ -76,12 +78,12 @@ class FreeResolutionK0Generator(L3SpecGenerator):
         columns = len(matrix[0])
         return (
             "Over the integers, a finite free resolution has presentation "
-            f"0 -> Z^{rows} --A--> Z^{columns} -> M -> 0, where A = {matrix} "
-            "has full column rank. Compute the K0 Euler class "
-            f"[Z^{columns}]-[Z^{rows}], the rank of A, and the gcd of all "
-            f"{rows} by {rows} maximal minors. Return a JSON object with keys "
-            "k0_class (integer), rank (integer), and determinantal_divisor "
-            "(non-negative integer)."
+            f"0 -> Z^{columns} --A--> Z^{rows} -> M -> 0, where A = {matrix} "
+            f"is a {rows} by {columns} matrix of full column rank. Compute the "
+            f"K0 Euler class [Z^{rows}]-[Z^{columns}], the rank of A, and the "
+            f"gcd of all {columns} by {columns} maximal minors. Return a JSON "
+            "object with keys k0_class (integer), rank (integer), and "
+            "determinantal_divisor (non-negative integer)."
         )
 
 
@@ -96,8 +98,9 @@ class FreeResolutionK0WordProblemGenerator(FreeResolutionK0Generator):
         columns = len(matrix[0])
         return (
             "A finitely presented module M has free resolution "
-            f"0 -> Z^{rows} --A--> Z^{columns} -> M -> 0 with A = {matrix}. "
-            "The matrix has full column rank. Find its K0 Euler class, its "
-            "rank, and the gcd of all maximal minors. Return JSON with keys "
-            "k0_class, rank, and determinantal_divisor, all integers."
+            f"0 -> Z^{columns} --A--> Z^{rows} -> M -> 0 with A = {matrix}. "
+            f"A is {rows} by {columns} and has full column rank. Find its K0 "
+            "Euler class, its rank, and the gcd of all maximal minors. Return "
+            "JSON with keys k0_class, rank, and determinantal_divisor, all "
+            "integers."
         )

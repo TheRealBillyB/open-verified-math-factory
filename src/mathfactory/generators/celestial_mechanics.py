@@ -96,6 +96,7 @@ class KeplerOrbitGenerator(L3SpecGenerator):
             apoapsis = semi_major * (1 + eccentricity)
             orbit_data.append(
                 {
+                    "mu": mu,
                     "energy": energy,
                     "angular_momentum": angular_momentum,
                     "eccentricity_vector": [ev_x, ev_y],
@@ -106,7 +107,11 @@ class KeplerOrbitGenerator(L3SpecGenerator):
                 }
             )
         base_axis = orbit_data[0]["semi_major_axis"]
-        period_ratios = [(data["semi_major_axis"] / base_axis) ** 3 for data in orbit_data]
+        base_mu = orbit_data[0]["mu"]
+        period_ratios = [
+            (data["semi_major_axis"] / base_axis) ** 3 * (base_mu / data["mu"])
+            for data in orbit_data
+        ]
         spec = {
             "spec_version": 1,
             "task_type": "kepler_orbits",
@@ -161,8 +166,9 @@ class KeplerOrbitGenerator(L3SpecGenerator):
             "e_vec = (v_y*h/mu-r_x/r, -v_x*h/mu-r_y/r), e = |e_vec|, "
             "semi-major axis a = -mu/(2*epsilon), periapsis a(1-e), and "
             "apoapsis a(1+e). All generated orbits are ellipses with 0<e<1. "
-            "Also compute the squared Kepler period ratios (a_i/a_0)^3 for "
-            "each orbit relative to orbit 0. Return a JSON object with keys "
+            "Also compute the squared Kepler period ratios "
+            "(a_i/a_0)^3*(mu_0/mu_i) for each orbit relative to orbit 0. "
+            "Return a JSON object with keys "
             "orbits (a list in input order of objects with keys energy, "
             "angular_momentum, eccentricity_vector, eccentricity, "
             "semi_major_axis, periapsis, apoapsis) and "
@@ -190,6 +196,6 @@ class KeplerOrbitWordProblemGenerator(KeplerOrbitGenerator):
             "ellipses. Return JSON with keys orbits (objects with energy, "
             "angular_momentum, eccentricity_vector, eccentricity, "
             "semi_major_axis, periapsis, apoapsis in input order) and "
-            "period_ratios_squared = (a_i/a_0)^3 in input order. Use exact "
+            "period_ratios_squared = (a_i/a_0)^3*(mu_0/mu_i) in input order. Use exact "
             "rational strings."
         )

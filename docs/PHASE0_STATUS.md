@@ -66,7 +66,7 @@ Batch 4 implemented and pending external review.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 1380 tests pass.
+- pytest: 1371 tests pass.
 - `mathfactory selftest --samples 1000`: all 138 pre-Batch-4 registered variants
   pass, and the 28 new Batch 4 variants plus 2 cosmetically modified inverse
   variants pass generated-answer, mutant-answer, corrupted-step, and

@@ -39,7 +39,7 @@ class FreeResolutionK0Verifier(L3SpecVerifierBase):
         columns = len(matrix[0])
         rows = len(matrix)
         if (
-            not rows < columns <= 8
+            not columns < rows <= 8
             or any(len(row) != columns for row in matrix)
             or any(
                 isinstance(value, bool) or not isinstance(value, int)
@@ -49,20 +49,20 @@ class FreeResolutionK0Verifier(L3SpecVerifierBase):
         ):
             raise CandidateParseError("invalid free-resolution presentation")
         sympy_matrix = sp.Matrix(matrix)
-        if sympy_matrix.rank() != rows:
-            raise CandidateParseError("presentation matrix must have full row rank")
+        if sympy_matrix.rank() != columns:
+            raise CandidateParseError("presentation matrix must have full column rank")
         determinant = 0
-        for minor_columns in combinations(range(columns), rows):
-            minor = sympy_matrix.extract(range(rows), minor_columns).det()
+        for minor_rows in combinations(range(rows), columns):
+            minor = sympy_matrix.extract(minor_rows, range(columns)).det()
             determinant = math.gcd(determinant, abs(int(minor)))
         answer = {
-            "k0_class": columns - rows,
-            "rank": rows,
+            "k0_class": rows - columns,
+            "rank": columns,
             "determinantal_divisor": determinant,
         }
         steps = (
-            step_text("k0_euler_class", value=columns - rows),
-            step_text("presentation_rank", value=rows),
+            step_text("k0_euler_class", value=rows - columns),
+            step_text("presentation_rank", value=columns),
             step_text("maximal_minor_gcd", value=determinant),
         )
         return answer, steps
