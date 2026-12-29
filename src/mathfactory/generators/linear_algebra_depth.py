@@ -19,6 +19,20 @@ def _matrix_to_strings(matrix: list[list[Fraction]]) -> list[list[str]]:
     return [[fraction_text(value) for value in row] for row in matrix]
 
 
+_QUADRATIC_DIAGONAL_CONVENTION = (
+    "To make ldl_diagonal canonical, use this deterministic left-to-right "
+    "algorithm at each step k (0-based). If the current diagonal entry A_kk "
+    "is nonzero, use it as the pivot; otherwise symmetrically swap the first "
+    "later row/column with a nonzero diagonal entry into position k. If all "
+    "remaining diagonal entries are zero, choose the first later column p "
+    "with nonzero off-diagonal entry A_kp and apply T^T*A*T, where T is the "
+    "identity except for the (k,p) submatrix [[1,1],[1,-1]]; if no such "
+    "entry exists, append a zero pivot and continue. After each nonzero "
+    "pivot, eliminate the entries below it by symmetric Gaussian elimination. "
+    "Report the resulting diagonal entries in order."
+)
+
+
 def _lu_fraction(
     matrix: list[list[Fraction]],
 ) -> tuple[list[list[Fraction]], list[list[Fraction]]]:
@@ -27,7 +41,7 @@ def _lu_fraction(
     upper = [[Fraction(0) for _ in range(size)] for _ in range(size)]
     for column in range(size):
         for row in range(column, size):
-            upper[column][row] = matrix[row][column] - sum(
+            upper[column][row] = matrix[column][row] - sum(
                 (lower[column][k] * upper[k][row] for k in range(column)),
                 Fraction(0),
             )
@@ -129,10 +143,10 @@ class MatrixInverseAdjWordGenerator(MatrixInverseAdjugateGenerator):
     def _render(self, spec: dict[str, Any]) -> str:
         matrix = spec["inputs"]["matrix"]
         return (
-            "A rational-matrix problem uses "
+            "An integer-matrix problem uses "
             f"A = {matrix}. Find det(A), the adjugate, and the inverse. "
-            "Return JSON with keys determinant, adjugate (integer row-major "
-            "matrix), and inverse (row-major exact rational strings)."
+            "Return JSON with keys determinant (integer), adjugate (integer "
+            "row-major matrix), and inverse (row-major exact rational strings)."
         )
 
 
@@ -362,19 +376,132 @@ class QRCholeskyWordProblemGenerator(QRCholeskyGenerator):
         )
 
 
-def _ldl_diagonal(matrix: list[list[Fraction]]) -> list[Fraction]:
+def _two_by_two_congruence(
+    matrix: list[list[Fraction]],
+    first: int,
+    second: int,
+) -> None:
+    """Apply T^T*A*T in place with T = [[1, 1], [1, -1]] on two coordinates."""
     size = len(matrix)
-    sympy_matrix = sp.Matrix(
-        [[sp.Rational(value.numerator, value.denominator) for value in row] for row in matrix]
-    )
-    for order in range(1, size + 1):
-        if sympy_matrix[:order, :order].det() == 0:
-            raise ValueError("leading principal minor is zero")
-    _, diagonal = sympy_matrix.LDLdecomposition(hermitian=False)
-    return [
-        Fraction(int(diagonal[index, index].p), int(diagonal[index, index].q))
-        for index in range(size)
+    transform = [[Fraction(int(row == column)) for column in range(size)] for row in range(size)]
+    transform[first][first] = Fraction(1)
+    transform[first][second] = Fraction(1)
+    transform[second][first] = Fraction(1)
+    transform[second][second] = Fraction(-1)
+    left = [
+        [
+            sum(
+                (transform[inner][row] * matrix[inner][column] for inner in range(size)),
+                Fraction(0),
+            )
+            for column in range(size)
+        ]
+        for row in range(size)
     ]
+    for row in range(size):
+        for column in range(size):
+            matrix[row][column] = sum(
+                (left[row][inner] * transform[inner][column] for inner in range(size)),
+                Fraction(0),
+            )
+
+
+def _ldl_diagonal(matrix: list[list[Fraction]]) -> list[Fraction]:
+    """Exact diagonal of a symmetric matrix under congruence.
+
+    This is symmetric Gaussian elimination (an LDL^T diagonal when the usual
+    pivots are nonzero).  Symmetric row/column swaps handle zero diagonal
+    pivots; if the remaining diagonal is entirely zero, a two-coordinate
+    congruence produces a nonzero pair of pivots without leaving the rationals.
+    Sylvester's law of inertia makes the signs of the returned diagonal exact.
+    """
+    size = len(matrix)
+    work = [row[:] for row in matrix]
+    diagonal: list[Fraction] = []
+    for index in range(size):
+        pivot_index = next(
+            (row for row in range(index, size) if work[row][row] != 0),
+            None,
+        )
+        if pivot_index is None:
+            partner = next(
+                (column for column in range(index + 1, size) if work[index][column] != 0),
+                None,
+            )
+            if partner is None:
+                diagonal.append(Fraction(0))
+                continue
+            _two_by_two_congruence(work, index, partner)
+        elif pivot_index != index:
+            work[index], work[pivot_index] = work[pivot_index], work[index]
+            for row in range(size):
+                work[row][index], work[row][pivot_index] = (
+                    work[row][pivot_index],
+                    work[row][index],
+                )
+        pivot = work[index][index]
+        diagonal.append(pivot)
+        for row in range(index + 1, size):
+            factor = work[row][index] / pivot
+            for column in range(index + 1, size):
+                work[row][column] -= factor * work[index][column]
+        for row in range(index + 1, size):
+            work[row][index] = Fraction(0)
+            work[index][row] = Fraction(0)
+    return diagonal
+
+
+def _random_lower_triangular(
+    rng: random.Random,
+    size: int,
+    bound: int,
+) -> list[list[Fraction]]:
+    lower = [[Fraction(int(row == column)) for column in range(size)] for row in range(size)]
+    for row in range(size):
+        for column in range(row):
+            lower[row][column] = _random_fraction(rng, bound)
+    return lower
+
+
+def _random_quadratic_form_matrix(
+    rng: random.Random,
+    size: int,
+    bound: int,
+) -> list[list[Fraction]]:
+    """Build a symmetric matrix with a requested exact inertia.
+
+    The diagonal signs are realized by L*D*L^T with unit lower-triangular L.
+    The zero class is reachable, and singular semidefinite classes are common
+    enough to exercise the advertised classification branches.
+    """
+    roll = rng.randrange(16)
+    if roll < 3:
+        signs = [1] * size
+    elif roll < 5:
+        signs = [-1] * size
+    elif roll < 9:
+        positive = rng.randint(1, size - 1)
+        signs = [1] * positive + [-1] * (size - positive)
+        rng.shuffle(signs)
+    elif roll < 12:
+        positive = rng.randint(1, size - 1)
+        signs = [1] * positive + [0] * (size - positive)
+        rng.shuffle(signs)
+    elif roll < 14:
+        negative = rng.randint(1, size - 1)
+        signs = [-1] * negative + [0] * (size - negative)
+        rng.shuffle(signs)
+    else:
+        signs = [0] * size
+    diagonal = [
+        Fraction(0) if sign == 0 else sign * Fraction(rng.randint(1, bound), rng.randint(1, bound))
+        for sign in signs
+    ]
+    lower = _random_lower_triangular(rng, size, bound)
+    scaled = [
+        [lower[row][column] * diagonal[column] for column in range(size)] for row in range(size)
+    ]
+    return _matmul_fraction(scaled, [list(row) for row in zip(*lower, strict=False)])
 
 
 @register_generator
@@ -396,22 +523,14 @@ class QuadraticFormSignatureGenerator(L3SpecGenerator):
     ) -> tuple[dict[str, Any], str, tuple[str, ...], str]:
         size = 2 + difficulty // 4
         bound = 5 + 2 * difficulty
-        while True:
-            matrix = [[Fraction(0) for _ in range(size)] for _ in range(size)]
-            for row in range(size):
-                for column in range(row, size):
-                    value = _random_fraction(rng, bound)
-                    matrix[row][column] = value
-                    matrix[column][row] = value
-            try:
-                diagonal = _ldl_diagonal(matrix)
-                break
-            except (ValueError, ZeroDivisionError):
-                continue
+        matrix = _random_quadratic_form_matrix(rng, size, bound)
+        diagonal = _ldl_diagonal(matrix)
         positive = sum(1 for value in diagonal if value > 0)
         negative = sum(1 for value in diagonal if value < 0)
         zero = size - positive - negative
-        if negative == 0 and zero == 0:
+        if positive == 0 and negative == 0:
+            definiteness = "zero"
+        elif negative == 0 and zero == 0:
             definiteness = "positive_definite"
         elif positive == 0 and zero == 0:
             definiteness = "negative_definite"
@@ -460,13 +579,18 @@ class QuadraticFormSignatureGenerator(L3SpecGenerator):
     def _render(self, spec: dict[str, Any]) -> str:
         matrix = spec["inputs"]["matrix"]
         return (
-            f"For the symmetric rational matrix A = {matrix}, use an exact "
-            "LDL^T decomposition with unit lower-triangular L and diagonal D "
-            "to find the Sylvester inertia (n_+,n_-,n_0), the signature "
-            "n_+-n_-, and the definiteness class. Return a JSON object with "
-            "keys ldl_diagonal (the diagonal of D in order), inertia (a "
-            "three-element list), signature (integer), and definiteness "
-            "(positive_definite, negative_definite, positive_semidefinite, "
+            f"For the symmetric rational matrix A = {matrix}, use exact "
+            "symmetric elimination to obtain a diagonal matrix D congruent to "
+            "A (D = T^T*A*T), allowing symmetric row/column permutations and "
+            "two-by-two congruence pivots when ordinary LDL^T pivots fail. By "
+            "Sylvester's law of inertia, the signs of D give the Sylvester "
+            "inertia (n_+,n_-,n_0), the signature n_+-n_-, and the "
+            "definiteness class. "
+            + _QUADRATIC_DIAGONAL_CONVENTION
+            + " Return a JSON object with keys ldl_diagonal (the canonical "
+            "congruence diagonal in order), inertia (a three-element list), "
+            "signature (integer), and definiteness (positive_definite, "
+            "negative_definite, positive_semidefinite, "
             "negative_semidefinite, indefinite, or zero)."
         )
 
@@ -480,8 +604,13 @@ class QuadraticFormSignatureWordProblemGenerator(QuadraticFormSignatureGenerator
         matrix = spec["inputs"]["matrix"]
         return (
             "A quadratic-form problem uses the symmetric matrix "
-            f"A = {matrix}. Compute its exact LDL^T diagonal, Sylvester "
-            "inertia, signature, and definiteness. Return JSON with keys "
-            "ldl_diagonal, inertia=[n_+,n_-,n_0], signature, and "
+            f"A = {matrix}. Compute an exact diagonal congruence "
+            "D = T^T*A*T, allowing symmetric row/column permutations and "
+            "two-by-two congruence pivots when ordinary LDL^T pivots fail, "
+            "then use the signs of D and Sylvester's law of inertia to find "
+            "the Sylvester inertia, signature, and definiteness. "
+            + _QUADRATIC_DIAGONAL_CONVENTION
+            + " Return JSON with keys ldl_diagonal (the canonical congruence "
+            "diagonal in order), inertia=[n_+,n_-,n_0], signature, and "
             "definiteness using the standard classification names."
         )

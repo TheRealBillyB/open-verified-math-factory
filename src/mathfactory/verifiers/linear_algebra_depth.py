@@ -25,6 +25,15 @@ def _matrix(value: object, *, label: str) -> list[list[Fraction]]:
     return matrix
 
 
+def _integer_matrix(value: object, *, label: str) -> list[list[Fraction]]:
+    matrix = _matrix(value, label=label)
+    for row in matrix:
+        for entry in row:
+            if entry.denominator != 1:
+                raise CandidateParseError(f"{label} entries must be integers")
+    return matrix
+
+
 def _matrix_to_strings(matrix: list[list[Fraction]]) -> list[list[str]]:
     return [[fraction_text(value) for value in row] for row in matrix]
 
@@ -46,7 +55,7 @@ class MatrixInverseAdjugateVerifier(L3SpecVerifierBase):
         inputs = spec.get("inputs")
         if not isinstance(inputs, Mapping):
             raise CandidateParseError("problem_spec inputs must be an object")
-        matrix = _matrix(inputs.get("matrix"), label="matrix")
+        matrix = _integer_matrix(inputs.get("matrix"), label="matrix")
         sympy_matrix = sp.Matrix(
             [[sp.Rational(value.numerator, value.denominator) for value in row] for row in matrix]
         )
@@ -92,7 +101,7 @@ def _lu_fraction(
     upper = [[Fraction(0) for _ in range(size)] for _ in range(size)]
     for column in range(size):
         for row in range(column, size):
-            upper[column][row] = matrix[row][column] - sum(
+            upper[column][row] = matrix[column][row] - sum(
                 (lower[column][k] * upper[k][row] for k in range(column)),
                 Fraction(0),
             )
@@ -259,21 +268,90 @@ class QRCholeskyVerifier(L3SpecVerifierBase):
         return answer, steps
 
 
-def _ldl_diagonal(matrix: list[list[Fraction]]) -> list[Fraction]:
+def _two_by_two_congruence(
+    matrix: list[list[Fraction]],
+    first: int,
+    second: int,
+) -> None:
+    """Apply T^T*A*T in place with T = [[1, 1], [1, -1]] on two coordinates."""
     size = len(matrix)
+    transform = [[Fraction(int(row == column)) for column in range(size)] for row in range(size)]
+    transform[first][first] = Fraction(1)
+    transform[first][second] = Fraction(1)
+    transform[second][first] = Fraction(1)
+    transform[second][second] = Fraction(-1)
+    left = [
+        [
+            sum(
+                (transform[inner][row] * matrix[inner][column] for inner in range(size)),
+                Fraction(0),
+            )
+            for column in range(size)
+        ]
+        for row in range(size)
+    ]
+    for row in range(size):
+        for column in range(size):
+            matrix[row][column] = sum(
+                (left[row][inner] * transform[inner][column] for inner in range(size)),
+                Fraction(0),
+            )
+
+
+def _ldl_diagonal(matrix: list[list[Fraction]]) -> list[Fraction]:
+    """Exact diagonal of a symmetric matrix under congruence.
+
+    This is symmetric Gaussian elimination (an LDL^T diagonal when the usual
+    pivots are nonzero).  Symmetric row/column swaps handle zero diagonal
+    pivots; if the remaining diagonal is entirely zero, a two-coordinate
+    congruence produces a nonzero pair of pivots without leaving the rationals.
+    Sylvester's law of inertia makes the signs of the returned diagonal exact.
+    """
+    size = len(matrix)
+    work = [row[:] for row in matrix]
+    diagonal: list[Fraction] = []
+    for index in range(size):
+        pivot_index = next(
+            (row for row in range(index, size) if work[row][row] != 0),
+            None,
+        )
+        if pivot_index is None:
+            partner = next(
+                (column for column in range(index + 1, size) if work[index][column] != 0),
+                None,
+            )
+            if partner is None:
+                diagonal.append(Fraction(0))
+                continue
+            _two_by_two_congruence(work, index, partner)
+        elif pivot_index != index:
+            work[index], work[pivot_index] = work[pivot_index], work[index]
+            for row in range(size):
+                work[row][index], work[row][pivot_index] = (
+                    work[row][pivot_index],
+                    work[row][index],
+                )
+        pivot = work[index][index]
+        diagonal.append(pivot)
+        for row in range(index + 1, size):
+            factor = work[row][index] / pivot
+            for column in range(index + 1, size):
+                work[row][column] -= factor * work[index][column]
+        for row in range(index + 1, size):
+            work[row][index] = Fraction(0)
+            work[index][row] = Fraction(0)
+    return diagonal
+
+
+def _spectral_inertia(matrix: list[list[Fraction]]) -> tuple[int, int, int]:
     sympy_matrix = sp.Matrix(
         [[sp.Rational(value.numerator, value.denominator) for value in row] for row in matrix]
     )
-    for order in range(1, size + 1):
-        if sympy_matrix[:order, :order].det() == 0:
-            raise CandidateParseError("leading principal minor is zero")
-    lower, diagonal = sympy_matrix.LDLdecomposition(hermitian=False)
-    if sp.simplify(lower * diagonal * lower.T - sympy_matrix) != sp.zeros(size):
-        raise CandidateParseError("LDL decomposition failed")
-    return [
-        Fraction(int(diagonal[index, index].p), int(diagonal[index, index].q))
-        for index in range(size)
-    ]
+    roots = sp.polys.polytools.real_roots(sympy_matrix.charpoly().as_expr())
+    positive = sum(1 for root in roots if sp.sign(root) > 0)
+    negative = sum(1 for root in roots if sp.sign(root) < 0)
+    zero = len(roots) - positive - negative
+    return positive, negative, zero
 
 
 @register_verifier
@@ -301,11 +379,17 @@ class QuadraticFormSignatureVerifier(L3SpecVerifierBase):
         ):
             raise CandidateParseError("quadratic form matrix must be symmetric")
         diagonal = _ldl_diagonal(matrix)
-        size = len(matrix)
-        positive = sum(1 for value in diagonal if value > 0)
-        negative = sum(1 for value in diagonal if value < 0)
-        zero = size - positive - negative
-        if negative == 0 and zero == 0:
+        positive, negative, zero = _spectral_inertia(matrix)
+        diagonal_signs = (
+            sum(1 for value in diagonal if value > 0),
+            sum(1 for value in diagonal if value < 0),
+            sum(1 for value in diagonal if value == 0),
+        )
+        if diagonal_signs != (positive, negative, zero):
+            raise CandidateParseError("congruence diagonal has incorrect inertia")
+        if positive == 0 and negative == 0:
+            definiteness = "zero"
+        elif negative == 0 and zero == 0:
             definiteness = "positive_definite"
         elif positive == 0 and zero == 0:
             definiteness = "negative_definite"

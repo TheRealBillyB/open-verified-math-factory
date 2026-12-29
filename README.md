@@ -3,7 +3,7 @@
 Code and deterministic verification tooling for generating a clean, diverse,
 machine-verified synthetic mathematics dataset.
 
-**Status:** Wave 1 complete; Wave 2 Batches 1–3 reviewed; Wave 2 Batch 4 and Depth Batch 1 implemented and pending external review.
+**Status:** Wave 1 complete; Wave 2 Batches 1–3 reviewed; Wave 2 Batch 4 and Depth Batch 1 implemented with post-audit corrections and pending external review.
 
 ## Documentation
 

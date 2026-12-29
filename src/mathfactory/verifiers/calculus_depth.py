@@ -12,6 +12,8 @@ from ..verification import CandidateParseError
 from .batch4_common import L3SpecVerifierBase, step_text
 from .wave2_common import fraction_text
 
+_MAX_POLYNOMIAL_COEFFICIENTS = 64
+
 
 def _fraction(value: sp.Expr) -> Fraction:
     value = sp.simplify(value)
@@ -23,8 +25,29 @@ def _poly_terms(expression: sp.Expr, *variables: sp.Symbol) -> list[list[object]
     result = []
     for powers, coefficient in sorted(polynomial.terms()):
         if coefficient:
-            result.append([int(coefficient), list(powers)])
+            rational = sp.Rational(coefficient)
+            result.append([Fraction(int(rational.p), int(rational.q)), list(powers)])
     return result
+
+
+def _terms_text(terms: list[list[object]]) -> list[list[object]]:
+    return [[fraction_text(coefficient), list(powers)] for coefficient, powers in terms]
+
+
+def _antiderivative_derivative_matches(
+    polynomial_expression: sp.Expr,
+    residues: list[Fraction],
+    roots: list[int],
+    numerator_expression: sp.Expr,
+    denominator: sp.Expr,
+    x: sp.Symbol,
+) -> bool:
+    reconstructed_derivative = sp.diff(polynomial_expression, x) + sum(
+        sp.Rational(residue.numerator, residue.denominator) / (x - root)
+        for residue, root in zip(residues, roots, strict=True)
+    )
+    difference = sp.cancel(reconstructed_derivative - numerator_expression / denominator)
+    return sp.simplify(difference) == 0
 
 
 @register_verifier
@@ -49,6 +72,7 @@ class PartialFractionsVerifier(L3SpecVerifierBase):
         if (
             not isinstance(numerator, list)
             or not numerator
+            or len(numerator) > _MAX_POLYNOMIAL_COEFFICIENTS
             or any(isinstance(value, bool) or not isinstance(value, int) for value in numerator)
             or not isinstance(roots, list)
             or not 1 <= len(roots) <= 6
@@ -62,20 +86,42 @@ class PartialFractionsVerifier(L3SpecVerifierBase):
             coefficient * x**power for power, coefficient in enumerate(numerator)
         )
         quotient, remainder = sp.div(numerator_expression, denominator, x)
-        quotient_terms = _poly_terms(quotient, x)
+        polynomial_expression = sp.integrate(quotient, x)
+        polynomial_terms = _terms_text(_poly_terms(polynomial_expression, x))
+        residues: list[Fraction] = []
         log_terms = []
         for root in roots:
-            residue = sp.simplify(remainder.subs(x, root) / sp.diff(denominator, x).subs(x, root))
-            log_terms.append([fraction_text(_fraction(residue)), root])
+            residue = _fraction(remainder.subs(x, root) / sp.diff(denominator, x).subs(x, root))
+            residues.append(residue)
+            log_terms.append([fraction_text(residue), root])
+        derivative_matches = _antiderivative_derivative_matches(
+            polynomial_expression,
+            residues,
+            roots,
+            numerator_expression,
+            denominator,
+            x,
+        )
+        if not derivative_matches:
+            raise CandidateParseError("partial-fraction antiderivative failed its derivative check")
+        derivative_polynomial = _terms_text(_poly_terms(sp.diff(polynomial_expression, x), x))
+        derivative_check = {
+            "polynomial": derivative_polynomial,
+            "log_terms": log_terms,
+        }
         answer = {
-            "polynomial": quotient_terms,
+            "polynomial": polynomial_terms,
             "log_terms": log_terms,
             "constant": 0,
         }
         steps = (
-            step_text("polynomial_part", value=quotient_terms),
+            step_text("polynomial_part", value=polynomial_terms),
             step_text("log_terms", value=log_terms),
-            step_text("derivative_check", value=True),
+            step_text(
+                "derivative_check",
+                value=derivative_matches,
+                derivative=derivative_check,
+            ),
         )
         return answer, steps
 
@@ -118,6 +164,8 @@ def _maclaurin_coefficients(
 def _multiplicity(polynomial: sp.Expr, x: sp.Symbol, point: int) -> int:
     count = 0
     current = sp.expand(polynomial)
+    if current.is_zero:
+        raise CandidateParseError("cannot compute the multiplicity of the zero polynomial")
     while sp.simplify(current.subs(x, point)) == 0:
         quotient, remainder = sp.div(current, x - point, x)
         if remainder != 0:
@@ -180,9 +228,11 @@ class TaylorLimitVerifier(L3SpecVerifierBase):
             if (
                 not isinstance(numerator, list)
                 or not numerator
+                or len(numerator) > _MAX_POLYNOMIAL_COEFFICIENTS
                 or any(isinstance(value, bool) or not isinstance(value, int) for value in numerator)
                 or not isinstance(denominator, list)
                 or not denominator
+                or len(denominator) > _MAX_POLYNOMIAL_COEFFICIENTS
                 or any(
                     isinstance(value, bool) or not isinstance(value, int) for value in denominator
                 )
@@ -190,6 +240,10 @@ class TaylorLimitVerifier(L3SpecVerifierBase):
                 or not isinstance(x0, int)
             ):
                 raise CandidateParseError("invalid limit inputs")
+            if not any(numerator) or not any(denominator):
+                raise CandidateParseError(
+                    "limit numerator and denominator must be nonzero polynomials"
+                )
             x = sp.Symbol("x")
             numerator_expression = sum(
                 coefficient * x**power for power, coefficient in enumerate(numerator)

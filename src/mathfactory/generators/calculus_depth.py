@@ -50,14 +50,22 @@ def _poly_terms(expression: sp.Expr, *variables: sp.Symbol) -> list[list[object]
     result = []
     for powers, coefficient in sorted(polynomial.terms()):
         if coefficient:
-            result.append([int(coefficient), list(powers)])
+            rational = sp.Rational(coefficient)
+            result.append([Fraction(int(rational.p), int(rational.q)), list(powers)])
     return result
 
 
+def _terms_text(terms: list[list[object]]) -> list[list[object]]:
+    return [[fraction_text(coefficient), list(powers)] for coefficient, powers in terms]
+
+
 def _expr(terms: list[list[object]], *variables: sp.Symbol) -> sp.Expr:
-    result = 0
+    result = sp.Integer(0)
     for coefficient, powers in terms:
-        term = coefficient
+        if isinstance(coefficient, Fraction):
+            term = sp.Rational(coefficient.numerator, coefficient.denominator)
+        else:
+            term = sp.Integer(int(coefficient))
         for variable, power in zip(variables, powers, strict=True):
             term *= variable**power
         result += term
@@ -108,16 +116,29 @@ class PartialFractionsGenerator(L3SpecGenerator):
             coefficient * x**power for power, coefficient in enumerate(numerator)
         )
         quotient, remainder = sp.div(numerator_expression, denominator, x)
-        quotient_terms = _poly_terms(quotient, x)
+        polynomial_expression = sp.integrate(quotient, x)
+        polynomial_terms = _terms_text(_poly_terms(polynomial_expression, x))
+        residues: list[Fraction] = []
         log_terms = []
         for root in roots:
-            residue = sp.simplify(remainder.subs(x, root) / sp.diff(denominator, x).subs(x, root))
-            log_terms.append(
-                [
-                    _to_text(_fraction(residue)),
-                    root,
-                ]
-            )
+            residue = _fraction(remainder.subs(x, root) / sp.diff(denominator, x).subs(x, root))
+            residues.append(residue)
+            log_terms.append([_to_text(residue), root])
+        reconstructed_derivative = sp.diff(polynomial_expression, x) + sum(
+            sp.Rational(residue.numerator, residue.denominator) / (x - root)
+            for residue, root in zip(residues, roots, strict=True)
+        )
+        derivative_matches = (
+            sp.simplify(sp.cancel(reconstructed_derivative - numerator_expression / denominator))
+            == 0
+        )
+        if not derivative_matches:
+            raise ArithmeticError("partial-fraction antiderivative failed its derivative check")
+        derivative_polynomial = _terms_text(_poly_terms(sp.diff(polynomial_expression, x), x))
+        derivative_check = {
+            "polynomial": derivative_polynomial,
+            "log_terms": log_terms,
+        }
         spec = {
             "spec_version": 1,
             "task_type": "partial_fractions",
@@ -128,19 +149,25 @@ class PartialFractionsGenerator(L3SpecGenerator):
             "answer_schema": {
                 "kind": "json_object",
                 "fields": ["polynomial", "log_terms", "constant"],
+                "polynomial_coefficients": "exact_rational_string",
+                "constant": "integer",
             },
         }
         answer = json_answer(
             {
-                "polynomial": quotient_terms,
+                "polynomial": polynomial_terms,
                 "log_terms": log_terms,
                 "constant": 0,
             }
         )
         steps = (
-            step_text("polynomial_part", value=quotient_terms),
+            step_text("polynomial_part", value=polynomial_terms),
             step_text("log_terms", value=log_terms),
-            step_text("derivative_check", value=True),
+            step_text(
+                "derivative_check",
+                value=derivative_matches,
+                derivative=derivative_check,
+            ),
         )
         structure_key = f"partial_fractions:numerator={tuple(numerator)}:roots={tuple(roots)}"
         return spec, answer, steps, structure_key
@@ -153,10 +180,12 @@ class PartialFractionsGenerator(L3SpecGenerator):
             "order and denominator product_(r in "
             f"{values['roots']}) (x-r). Write the antiderivative as "
             "S(x) + sum_i a_i*log|x-r_i| with zero integration constant, "
-            "where S is a polynomial (zero for a proper fraction). Return a "
+            "where S is a polynomial antiderivative of the quotient (zero for a "
+            "proper fraction). Return a "
             "JSON object with keys polynomial (ascending [coefficient,[power]] "
-            "terms), log_terms (a list [a_i,r_i] sorted by root), and "
-            "constant (0)."
+            "terms; coefficients are exact rational strings with integers "
+            "rendered without a denominator), log_terms (a list [a_i,r_i] "
+            "sorted by root), and constant (the integer 0)."
         )
 
 
@@ -172,8 +201,10 @@ class PartialFractionsWordProblemGenerator(PartialFractionsGenerator):
             f"P has ascending coefficients {values['numerator']} and "
             f"Q(x) = product_(r in {values['roots']})(x-r). Find its "
             "partial-fraction antiderivative S(x)+sum_i a_i*log|x-r_i| with "
-            "zero constant. Return JSON with keys polynomial, log_terms "
-            "([a_i,r_i] sorted by root), and constant=0."
+            "zero constant. Return JSON with keys polynomial (ascending "
+            "[coefficient,[power]] terms; coefficients are exact rational "
+            "strings with integers rendered without a denominator), log_terms "
+            "([a_i,r_i] sorted by root), and the integer constant=0."
         )
 
 

@@ -1,6 +1,6 @@
 # Depth Batch 1
 
-**Status:** Implemented; pending independent review.
+**Status:** Implemented with post-audit corrections; pending independent review.
 
 ## Scope
 
@@ -27,9 +27,41 @@ state the requested JSON fields, ordering, and mathematical conventions.
 - Stored rows and RLVR round-trips preserve the exact answer and step contract.
 - Verifier modules use no `eval(...)` or `sp.sympify(...)`.
 
-## New Computational Sub-Branches
+## Post-Audit Review Fixes
 
-| Family | MSC2020 | Task | Independent verification |
+The independent code audit produced regression tests and the following fixes:
+
+- **Doolittle LU:** upper rows now use `U[i][j] = A[i][j] - ...` rather than
+  transposed input entries, so nonsymmetric generated matrices satisfy `L*U=A`.
+- **Improper partial fractions:** the polynomial field is now the integral of
+  the polynomial quotient, with exact rational coefficients. A problem-specific
+  exact derivative reconstruction replaces the old constant
+  `derivative_check=True` step.
+- **Bayes likelihoods:** generated likelihoods are now probabilities in
+  `[0,1]`; verifiers reject out-of-range likelihoods and zero-denominator
+  posteriors. Word prompts state sampling without replacement and conditional
+  independence.
+- **Linear Diophantine equations:** unsolvable instances preserve the actual
+  gcd and use zero placeholders only for the particular solution and step
+  vector.
+- **Quadratic forms:** all advertised classes are now generated and verified,
+  including positive/negative semidefinite and zero. Exact congruence
+  diagonalization permits symmetric permutations and two-by-two congruence
+  pivots; the verifier independently checks inertia against characteristic-
+  polynomial real roots. The prompt specifies the canonical left-to-right
+  pivot/elimination convention so `ldl_diagonal` has a unique exact answer.
+- **Input hardening:** integer-matrix inverse rejects rational entries instead
+  of truncating them; zero limit polynomials are rejected before multiplicity
+  loops; Jacobi mode requires an odd composite modulus; arithmetic divisor
+  entries must be non-boolean integers.
+- **Bounded verification:** probability, distribution, residue, and polynomial
+  inputs now have explicit practical bounds to prevent excessive exact
+  computation.
+- **Residue conventions:** Legendre mode uses `is_residue = (jacobi == 1)`
+  while still returning all roots; composite Jacobi mode explicitly labels
+  `is_residue=false` and `roots=[]` as placeholders.
+
+## New Computational Sub-Branches
 |---|---|---|---|
 | Linear Diophantine equations | 11A05 | gcd, solvability, a particular solution, and the homogeneous integer-solution family | exact Bezout arithmetic and normalized parameterization |
 | Quadratic residues | 11A15 | Jacobi symbol, gcd, residue status, and square roots under supported moduli | independent residue enumeration and symbol arithmetic |
@@ -86,18 +118,22 @@ separation.
 Every family has a construction space larger than 10,000 structures. Seeded
 difficulty-10 probes used the symbolic variant of each family with 10,000
 draws. Duplicate keys in these finite samples are birthday collisions, not a
-10,000-instance template ceiling.
+10,000-instance template ceiling. The quadratic-form family intentionally
+includes a single all-zero matrix structure and lower-dimensional semidefinite
+strata, which produce additional repeated keys in finite samples. A 20,000-draw
+quadratic-form probe produced 17,274 distinct keys; all other families used
+10,000 draws.
 
 | Family | Distinct keys / draws |
 |---|---:|
 | Linear Diophantine | 9,981 / 10,000 |
-| Quadratic residue | 9,978 / 10,000 |
+| Quadratic residue | 9,981 / 10,000 |
 | Arithmetic functions | 10,000 / 10,000 |
 | Pell equation | 9,991 / 10,000 |
 | Matrix inverse/adjugate | 10,000 / 10,000 |
 | Determinant/LU | 10,000 / 10,000 |
 | QR/Cholesky | 10,000 / 10,000 |
-| Quadratic-form signature | 10,000 / 10,000 |
+| Quadratic-form signature | 17,274 / 20,000 |
 | Partial fractions | 10,000 / 10,000 |
 | Taylor/removable limit | 10,000 / 10,000 |
 | Multiple integral | 10,000 / 10,000 |
@@ -112,10 +148,10 @@ larger probes stay outside the default suite so routine testing remains fast.
 ## Validation
 
 - Ruff: all source and test checks pass.
-- Full synchronous pytest: **1,657 tests pass**.
+- Full synchronous pytest: **1,682 tests pass**.
 - `run_selftest(..., samples=1000, master_seed=42)`: all **30 new variants**
   pass generated-answer, mutant-answer, corrupted-step, and extra-step checks
-  (**30,000 samples**).
+  (**30,000 samples**), including the post-audit corrections.
 - Combined with earlier batch validation, every one of the **196 registered
   variants** has completed a 1,000-sample self-test.
 - New tests cover L2 fallback, L3 verification, every intermediate step,
@@ -127,31 +163,33 @@ larger probes stay outside the default suite so routine testing remains fast.
 
 A temporary, uncommitted SQLite run attempted 100 rows per framing (200 per
 family, 3,000 total) with the default saturation configuration. Every attempt
-verified; **2,946 rows** were written, all at `L3_STEPS_SYMBOLIC`. All rejected
+verified; **2,924 rows** were written, all at `L3_STEPS_SYMBOLIC`. All rejected
 attempts were exact- or near-duplicate dedup rejections, not verifier failures.
 The saturation window was not reached.
 
 | Family | Written / attempted | Unique-structure rate | Rejections | Time |
 |---|---:|---:|---|---:|
-| Linear Diophantine | 200/200 | 0.500 | none | 0.454 s |
-| Quadratic residue | 200/200 | 0.500 | none | 0.169 s |
-| Arithmetic functions | 165/200 | 0.500 | 35 near-duplicate | 0.522 s |
-| Pell equation | 200/200 | 0.500 | none | 0.201 s |
-| Matrix inverse/adjugate | 200/200 | 0.500 | none | 0.534 s |
+| Linear Diophantine | 200/200 | 0.500 | none | 0.483 s |
+| Quadratic residue | 200/200 | 0.500 | none | 0.236 s |
+| Arithmetic functions | 165/200 | 0.500 | 35 near-duplicate | 0.441 s |
+| Pell equation | 200/200 | 0.500 | none | 0.181 s |
+| Matrix inverse/adjugate | 200/200 | 0.500 | none | 0.546 s |
 | Determinant/LU | 200/200 | 0.500 | none | 0.265 s |
-| QR/Cholesky | 198/200 | 0.500 | 2 near-duplicate | 0.396 s |
-| Quadratic-form signature | 200/200 | 0.500 | none | 0.583 s |
-| Partial fractions | 200/200 | 0.500 | none | 1.082 s |
-| Taylor/removable limit | 198/200 | 0.495 | 2 exact duplicate | 5.366 s |
-| Multiple integral | 199/200 | 0.500 | 1 near-duplicate | 0.287 s |
-| Green/flux | 186/200 | 0.500 | 14 near-duplicate | 0.551 s |
-| Hypergeometric/Bayes | 200/200 | 0.500 | none | 0.221 s |
-| Discrete distribution | 200/200 | 0.500 | none | 0.198 s |
-| OLS regression | 200/200 | 0.500 | none | 0.265 s |
+| QR/Cholesky | 198/200 | 0.500 | 2 near-duplicate | 0.376 s |
+| Quadratic-form signature | 178/200 | 0.445 | 22 exact duplicate | 0.767 s |
+| Partial fractions | 200/200 | 0.500 | none | 3.696 s |
+| Taylor/removable limit | 198/200 | 0.495 | 2 exact duplicate | 5.465 s |
+| Multiple integral | 199/200 | 0.500 | 1 near-duplicate | 0.298 s |
+| Green/flux | 186/200 | 0.500 | 14 near-duplicate | 0.588 s |
+| Hypergeometric/Bayes | 200/200 | 0.500 | none | 0.287 s |
+| Discrete distribution | 200/200 | 0.500 | none | 0.211 s |
+| OLS regression | 200/200 | 0.500 | none | 0.264 s |
 
-The 0.5 maximum unique-structure rate in this two-framing setup reflects the
-intentional sharing of each structure between symbolic and word-problem
-framings. Temporary SQLite databases, manifests, and Parquet shards were
+The 0.5 maximum unique-structure rate for most families in this two-framing
+setup reflects the intentional sharing of each structure between symbolic and
+word-problem framings. Quadratic forms have a lower 0.445 rate because the
+zero-matrix structure and other exact collisions can repeat within 200
+attempts. Temporary SQLite databases, manifests, and Parquet shards were
 deleted after the run. Raw metrics remain outside the repository at
 `<temp>/opencode\depth_batch1_smoke.json`.
 

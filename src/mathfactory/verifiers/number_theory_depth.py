@@ -33,8 +33,10 @@ def _canonical_diophantine(
     c: int,
 ) -> tuple[int, int, int, int, int]:
     divisor, x_coeff, y_coeff = _egcd(a, b)
-    if divisor == 0 or c % divisor:
+    if divisor == 0:
         return 0, 0, 0, 0, 0
+    if c % divisor:
+        return divisor, 0, 0, 0, 0
     if b == 0:
         return divisor, c // a, 0, 0, -a // divisor
     x_base = x_coeff * (c // divisor)
@@ -89,6 +91,13 @@ class LinearDiophantineVerifier(L3SpecVerifierBase):
         return answer, steps
 
 
+MAX_RESIDUE_MODULUS = 10_000
+
+
+def _is_odd_composite(value: int) -> bool:
+    return value >= 9 and value % 2 == 1 and not sp.isprime(value)
+
+
 def _jacobi(a: int, n: int) -> int:
     a %= n
     result = 1
@@ -129,6 +138,7 @@ class QuadraticResidueVerifier(L3SpecVerifierBase):
             or isinstance(modulus, bool)
             or not isinstance(modulus, int)
             or modulus < 3
+            or modulus > MAX_RESIDUE_MODULUS
             or modulus % 2 == 0
             or isinstance(value, bool)
             or not isinstance(value, int)
@@ -143,13 +153,18 @@ class QuadraticResidueVerifier(L3SpecVerifierBase):
                 if candidate * candidate % modulus == value % modulus
             ]
         else:
+            if not _is_odd_composite(modulus):
+                raise CandidateParseError("Jacobi mode requires an odd composite modulus >= 9")
             roots = []
         jacobi = _jacobi(value, modulus)
         gcd = math.gcd(value, modulus)
+        # Legendre convention: is_residue=(a/p)==1 even if roots=[0] when p|a.
+        # Composite Jacobi convention: is_residue=false and roots=[] are placeholders.
+        is_residue = jacobi == 1 if mode == "legendre" else False
         answer = {
             "jacobi": jacobi,
             "gcd": gcd,
-            "is_residue": bool(roots),
+            "is_residue": is_residue,
             "roots": roots,
         }
         steps = (
@@ -157,7 +172,7 @@ class QuadraticResidueVerifier(L3SpecVerifierBase):
             step_text("gcd", value=gcd),
             step_text(
                 "residue_test",
-                is_residue=bool(roots),
+                is_residue=is_residue,
                 roots=roots,
             ),
         )
@@ -225,6 +240,8 @@ class ArithmeticFunctionsVerifier(L3SpecVerifierBase):
             if (
                 not isinstance(entry, list)
                 or len(entry) != 2
+                or isinstance(entry[0], bool)
+                or not isinstance(entry[0], int)
                 or entry[0] != divisors[index]
                 or isinstance(entry[1], bool)
                 or not isinstance(entry[1], int)

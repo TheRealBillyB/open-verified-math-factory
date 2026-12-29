@@ -32,8 +32,10 @@ def _canonical_diophantine(
     c: int,
 ) -> tuple[int, int, int, int, int]:
     divisor, x_coeff, y_coeff = _egcd(a, b)
-    if divisor == 0 or c % divisor:
+    if divisor == 0:
         return 0, 0, 0, 0, 0
+    if c % divisor:
+        return divisor, 0, 0, 0, 0
     if b == 0:
         return divisor, c // a, 0, 0, -a // divisor
     x_base = x_coeff * (c // divisor)
@@ -110,13 +112,15 @@ class LinearDiophantineGenerator(L3SpecGenerator):
         return (
             f"Solve the linear Diophantine equation {values['a']}*x + "
             f"{values['b']}*y = {values['c']} over the integers. Let "
-            "d = gcd(a,b). If d does not divide c, report solvable=false "
-            "and use zero placeholders. Otherwise return the non-negative "
-            "gcd d, a particular solution (x0,y0), and a step (step_x,step_y) "
-            "so all solutions are (x,y)=(x0,y0)+t*(step_x,step_y). If b != 0, "
-            "choose the unique x0 with 0 <= x0 < |b/d|; if b = 0, choose "
-            "y0 = 0. Return a JSON object with keys solvable, gcd, x0, y0, "
-            "step_x, and step_y, all integers except the boolean solvable."
+            "d = gcd(a,b), the nonnegative greatest common divisor. If d does "
+            "not divide c, report solvable=false, keep gcd equal to the actual "
+            "value d, and set only x0=0, y0=0, step_x=0, and step_y=0 as zero "
+            "placeholders. Otherwise return the non-negative gcd d, a "
+            "particular solution (x0,y0), and a step (step_x,step_y) so all "
+            "solutions are (x,y)=(x0,y0)+t*(step_x,step_y). If b != 0, choose "
+            "the unique x0 with 0 <= x0 < |b/d|; if b = 0, choose y0 = 0. "
+            "Return a JSON object with keys solvable, gcd, x0, y0, step_x, and "
+            "step_y; solvable is boolean and the other five values are integers."
         )
 
 
@@ -130,12 +134,22 @@ class LinearDiophantineWordProblemGenerator(LinearDiophantineGenerator):
         return (
             "An integer-combination problem asks for all (x,y) satisfying "
             f"{values['a']}*x + {values['b']}*y = {values['c']}. Compute "
-            "d = gcd(a,b), decide solvability, and give a particular solution "
-            "plus a step vector generating every solution. Use solvable=false "
-            "with zero placeholders if d does not divide c; otherwise choose "
-            "0 <= x0 < |b/d| when b != 0, and y0 = 0 when b = 0. Return JSON "
-            "with keys solvable, gcd, x0, y0, step_x, and step_y."
+            "d = gcd(a,b), the nonnegative greatest common divisor, decide "
+            "solvability, and give a particular solution plus a step vector "
+            "generating every solution. If d does not divide c, return "
+            "solvable=false, keep gcd equal to the actual value d, and set "
+            "only x0=0, y0=0, step_x=0, and step_y=0 as zero placeholders; "
+            "otherwise choose 0 <= x0 < |b/d| when b != 0, and y0 = 0 when "
+            "b = 0. Return JSON with keys solvable, gcd, x0, y0, step_x, and "
+            "step_y; solvable is boolean and the other five values are integers."
         )
+
+
+MAX_RESIDUE_MODULUS = 10_000
+
+
+def _is_odd_composite(value: int) -> bool:
+    return value >= 9 and value % 2 == 1 and not sp.isprime(value)
 
 
 def _jacobi(a: int, n: int) -> int:
@@ -180,6 +194,8 @@ class QuadraticResidueGenerator(L3SpecGenerator):
         value = rng.randint(-bound, bound)
         if mode == "legendre":
             prime = int(sp.nextprime(rng.randint(3, 10 + 10 * difficulty)))
+            if prime > MAX_RESIDUE_MODULUS:
+                raise ValueError("Legendre modulus exceeds the practical bound")
             modulus = prime
             jacobi = pow(value % prime, (prime - 1) // 2, prime)
             if jacobi == prime - 1:
@@ -187,12 +203,15 @@ class QuadraticResidueGenerator(L3SpecGenerator):
             roots = _prime_roots(prime, value)
             gcd = math.gcd(value, prime)
         else:
-            modulus = rng.randrange(9, 20 + 20 * difficulty, 2)
-            while sp.isprime(modulus):
-                modulus += 2
+            modulus_stop = min(20 + 20 * difficulty, MAX_RESIDUE_MODULUS + 1)
+            while True:
+                modulus = rng.randrange(9, modulus_stop, 2)
+                if _is_odd_composite(modulus):
+                    break
             jacobi = _jacobi(value, modulus)
             roots = []
             gcd = math.gcd(value, modulus)
+        is_residue = jacobi == 1 if mode == "legendre" else False
         spec = {
             "spec_version": 1,
             "task_type": "quadratic_residue",
@@ -206,7 +225,7 @@ class QuadraticResidueGenerator(L3SpecGenerator):
             {
                 "jacobi": jacobi,
                 "gcd": gcd,
-                "is_residue": bool(roots),
+                "is_residue": is_residue,
                 "roots": roots,
             }
         )
@@ -215,7 +234,7 @@ class QuadraticResidueGenerator(L3SpecGenerator):
             step_text("gcd", value=gcd),
             step_text(
                 "residue_test",
-                is_residue=bool(roots),
+                is_residue=is_residue,
                 roots=roots,
             ),
         )
@@ -229,18 +248,27 @@ class QuadraticResidueGenerator(L3SpecGenerator):
                 f"For the odd prime p = {values['modulus']} and integer "
                 f"a = {values['value']}, compute the Legendre/Jacobi symbol "
                 "(a/p), the gcd(a,p), whether a is a quadratic residue modulo "
-                "p, and all roots x in [0,p-1] with x^2 = a (mod p)."
+                "p, and all roots x in [0,p-1] with x^2 = a (mod p). In "
+                "Legendre mode use the standard convention "
+                "is_residue = (jacobi == 1), independent of the separately "
+                "returned roots. In particular, if p divides a, jacobi=0 and "
+                "is_residue=false even though roots=[0]; return all roots."
             )
         else:
             task = (
                 f"For the odd composite modulus n = {values['modulus']} and "
                 f"integer a = {values['value']}, compute the Jacobi symbol "
-                "(a/n) and gcd(a,n). Use the convention (a/n) in {-1,0,1}."
+                "(a/n) and gcd(a,n). Use the convention (a/n) in {-1,0,1}. "
+                "Do not enumerate square roots: is_residue=false and roots=[] "
+                "are fixed placeholders, not an assertion that a has no square "
+                "root modulo n."
             )
         return (
             f"{task} Return a JSON object with keys jacobi, gcd, is_residue "
             "(boolean), and roots (a sorted list, empty for the composite "
-            "Jacobi task)."
+            "Jacobi task). For Legendre mode, is_residue=(jacobi == 1); for "
+            "composite Jacobi mode, is_residue=false and roots=[] are "
+            "placeholders only."
         )
 
 
@@ -256,17 +284,24 @@ class QuadraticResidueWordProblemGenerator(QuadraticResidueGenerator):
                 f"A prime-field residue problem uses p = {values['modulus']} "
                 f"and a = {values['value']}. Find the Legendre symbol, "
                 "gcd(a,p), whether a is a square modulo p, and all square "
-                "roots in [0,p-1]."
+                "roots in [0,p-1]. In Legendre mode use the standard "
+                "convention is_residue = (jacobi == 1), independent of the "
+                "separately returned roots. If p divides a, jacobi=0 and "
+                "is_residue=false even though roots=[0]; still return all roots."
             )
         else:
             task = (
                 f"A Jacobi-symbol calculation uses odd composite n = "
                 f"{values['modulus']} and a = {values['value']}. Find (a/n) "
-                "and gcd(a,n)."
+                "and gcd(a,n). Do not enumerate square roots: "
+                "is_residue=false and roots=[] are fixed placeholders, not a "
+                "claim that a has no square root modulo n."
             )
         return (
             f"{task} Return JSON with keys jacobi, gcd, is_residue, and roots "
-            "(sorted; empty for the composite task)."
+            "(sorted; empty for the composite task). For Legendre mode, "
+            "is_residue=(jacobi == 1); for composite Jacobi mode, "
+            "is_residue=false and roots=[] are placeholders only."
         )
 
 

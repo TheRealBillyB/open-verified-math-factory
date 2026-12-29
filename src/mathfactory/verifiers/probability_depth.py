@@ -10,6 +10,16 @@ from ..verification import CandidateParseError
 from .batch4_common import L3SpecVerifierBase, step_text
 from .wave2_common import fraction_text, fraction_value
 
+# Generator maxima at difficulty 10: hypergeometric parameters 55; binomial
+# trials/count and geometric count 400; negative-binomial failures 400 and count
+# 800. These bounds leave generous headroom while keeping comb/powers practical.
+MAX_HYPERGEOMETRIC_PARAMETER = 100
+MAX_BINOMIAL_TRIALS = 500
+MAX_BINOMIAL_COUNT = 500
+MAX_GEOMETRIC_COUNT = 500
+MAX_NEGATIVE_BINOMIAL_FAILURES = 500
+MAX_NEGATIVE_BINOMIAL_COUNT = 1_000
+
 
 @register_verifier
 class HypergeometricBayesVerifier(L3SpecVerifierBase):
@@ -38,9 +48,13 @@ class HypergeometricBayesVerifier(L3SpecVerifierBase):
                 for value in (population, successes, draws, observed)
             )
             or population < 1
+            or population > MAX_HYPERGEOMETRIC_PARAMETER
             or not 0 <= successes <= population
+            or successes > MAX_HYPERGEOMETRIC_PARAMETER
             or not 0 <= draws <= population
+            or draws > MAX_HYPERGEOMETRIC_PARAMETER
             or not 0 <= observed <= draws
+            or observed > MAX_HYPERGEOMETRIC_PARAMETER
         ):
             raise CandidateParseError("invalid hypergeometric inputs")
         prior = fraction_value(inputs.get("prior"), label="prior")
@@ -52,8 +66,10 @@ class HypergeometricBayesVerifier(L3SpecVerifierBase):
             inputs.get("likelihood_not_h"),
             label="likelihood_not_h",
         )
-        if not 0 < prior < 1 or likelihood_h < 0 or likelihood_not < 0:
-            raise CandidateParseError("invalid Bayes parameters")
+        if not 0 < prior < 1:
+            raise CandidateParseError("prior must be strictly between 0 and 1")
+        if not 0 <= likelihood_h <= 1 or not 0 <= likelihood_not <= 1:
+            raise CandidateParseError("likelihoods must be between 0 and 1")
         if observed <= successes and draws - observed <= population - successes:
             hypergeometric = Fraction(
                 math.comb(successes, observed)
@@ -115,9 +131,11 @@ class DiscreteDistributionVerifier(L3SpecVerifierBase):
                 isinstance(trials, bool)
                 or not isinstance(trials, int)
                 or trials < 1
+                or trials > MAX_BINOMIAL_TRIALS
                 or isinstance(count, bool)
                 or not isinstance(count, int)
                 or not 0 <= count <= trials
+                or count > MAX_BINOMIAL_COUNT
             ):
                 raise CandidateParseError("invalid binomial parameters")
             probability = math.comb(trials, count) * p**count * (1 - p) ** (trials - count)
@@ -125,7 +143,11 @@ class DiscreteDistributionVerifier(L3SpecVerifierBase):
             variance = trials * p * (1 - p)
         elif mode == "geometric":
             count = inputs.get("count")
-            if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+            if (
+                isinstance(count, bool)
+                or not isinstance(count, int)
+                or not 1 <= count <= MAX_GEOMETRIC_COUNT
+            ):
                 raise CandidateParseError("invalid geometric parameters")
             probability = (1 - p) ** (count - 1) * p
             mean = 1 / p
@@ -137,9 +159,10 @@ class DiscreteDistributionVerifier(L3SpecVerifierBase):
                 isinstance(failures, bool)
                 or not isinstance(failures, int)
                 or failures < 1
+                or failures > MAX_NEGATIVE_BINOMIAL_FAILURES
                 or isinstance(count, bool)
                 or not isinstance(count, int)
-                or count < failures
+                or not failures <= count <= MAX_NEGATIVE_BINOMIAL_COUNT
             ):
                 raise CandidateParseError("invalid negative-binomial parameters")
             probability = (

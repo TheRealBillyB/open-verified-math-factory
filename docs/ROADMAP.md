@@ -97,7 +97,7 @@ See [WAVE2_BATCH4.md](WAVE2_BATCH4.md) for the final 11 mathematical MSC2020
 top-level branches, three bridges (including the `41+65+85` three-way bridge),
 L3-first verified solution steps, and SQLite smoke results.
 
-### Depth Batch 1 (Implemented; Pending Independent Review)
+### Depth Batch 1 (Implemented with Post-Audit Corrections; Pending Review)
 See [DEPTH_BATCH1.md](DEPTH_BATCH1.md) for the first 15 L3-first computational
 sub-branch families across `11`, `15`, `26`, `60`, and `62`, including exact
 Diophantine/Pell methods, matrix decompositions, multivariable integration,

@@ -66,11 +66,12 @@ Batch 4 and Depth Batch 1 implemented and pending external review.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 1657 tests pass.
-- `mathfactory selftest --samples 1000`: all 166 Batch-4-era registered variants
-  pass, and the 30 new Depth Batch 1 variants pass generated-answer,
-  mutant-answer, corrupted-step, and extra-step checks. All 196 registered
-  variants now have 1,000-sample validation.
+- pytest: 1682 tests pass.
+- `run_selftest(..., samples=1000, master_seed=42)`: all 166 Batch-4-era
+  registered variants pass, and the 30 new Depth Batch 1 variants pass
+  generated-answer, mutant-answer, corrupted-step, and extra-step checks after
+  the post-audit corrections. All 196 registered variants now have 1,000-sample
+  validation.
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
 - Split assignment is stable across different master seeds, and combined shard
   validation finds no train/test structural overlap.
@@ -111,10 +112,13 @@ Batch 4 and Depth Batch 1 implemented and pending external review.
 
 ## Depth Batch 1
 
-Depth Batch 1 is implemented and pending independent review. It adds 15
-L3-first computational sub-branch families (30 variants) across `11`, `15`,
-`26`, `60`, and `62`, bringing the collection to 94 structure families and 196
-registered variants. See [DEPTH_BATCH1.md](DEPTH_BATCH1.md).
+Depth Batch 1 is implemented with post-audit corrections and is pending
+independent review. It adds 15 L3-first computational sub-branch families (30
+variants) across `11`, `15`, `26`, `60`, and `62`, bringing the collection to
+94 structure families and 196 registered variants. The audit corrections cover
+LU orientation, improper partial fractions, probability ranges, unsolvable
+Diophantine gcds, singular quadratic forms, input bounds, and residue
+conventions. See [DEPTH_BATCH1.md](DEPTH_BATCH1.md).
 
 ## Wave 2 Batch 4
 

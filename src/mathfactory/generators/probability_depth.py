@@ -10,8 +10,9 @@ from .batch4_common import L3SpecGenerator, json_answer, step_text
 from .wave2_common import fraction_text
 
 
-def _random_fraction(rng: random.Random, bound: int) -> Fraction:
-    return Fraction(rng.randint(1, bound), rng.randint(1, bound))
+def _random_probability(rng: random.Random, bound: int) -> Fraction:
+    """Sample an exact probability in [0, 1] with a fixed denominator."""
+    return Fraction(rng.randint(0, bound), bound)
 
 
 @register_generator
@@ -37,8 +38,11 @@ class HypergeometricBayesGenerator(L3SpecGenerator):
         observed = rng.randint(0, draws)
         bound = 5 + 5 * difficulty
         prior = Fraction(rng.randint(1, bound - 1), bound)
-        likelihood_h = _random_fraction(rng, bound)
-        likelihood_not = _random_fraction(rng, bound)
+        likelihood_h = _random_probability(rng, bound)
+        likelihood_not = _random_probability(rng, bound)
+        if likelihood_h == 0 and likelihood_not == 0:
+            # Keep Bayes' denominator nonzero while preserving probability bounds.
+            likelihood_not = Fraction(1, 1)
         if observed <= successes and draws - observed <= population - successes:
             hypergeometric = Fraction(
                 math.comb(successes, observed)
@@ -126,14 +130,17 @@ class HypergeometricBayesWordProblemGenerator(HypergeometricBayesGenerator):
         return (
             "A sampling problem has population N = "
             f"{values['population']}, K = {values['successes']} marked items, "
-            f"n = {values['draws']} draws, and observed k = "
-            f"{values['observed']}. Find the hypergeometric probability and "
-            "expected marked count. In a separate two-evidence Bayes update, "
-            f"use prior {values['prior']}, likelihood "
-            f"{values['likelihood_h']} under H, and likelihood "
-            f"{values['likelihood_not_h']} under not H. Return JSON with keys "
-            "hypergeometric, expected_successes, and posterior as exact "
-            "rationals."
+            f"n = {values['draws']} draws made without replacement, and "
+            f"observed k = {values['observed']}. Find the hypergeometric "
+            "probability and expected marked count. In a separate two-evidence "
+            f"Bayes update, use prior P(H) = {values['prior']}. The two evidence "
+            "pieces are conditionally independent given the hypothesis (under H "
+            "and under not H), with likelihoods "
+            f"P(E|H) = {values['likelihood_h']} under H and "
+            f"P(E|not H) = {values['likelihood_not_h']} under not H, so "
+            "P(E1,E2|H) = P(E|H)^2 and P(E1,E2|not H) = P(E|not H)^2. "
+            "Return JSON with keys hypergeometric, expected_successes, and "
+            "posterior as exact rationals."
         )
 
 
