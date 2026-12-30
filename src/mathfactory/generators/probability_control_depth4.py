@@ -201,7 +201,7 @@ def _concentration_prompt(spec: dict[str, Any], *, word: bool) -> str:
             f"{_support_text(outcomes)}. One item is drawn at random from this "
             "weighted batch, so an outcome with a larger weight is more likely. "
             f"An item is flagged when its score is at least {threshold}, and a "
-            "separate tolerance check uses a deviation of at least {deviation} "
+            f"separate tolerance check uses a deviation of at least {deviation} "
             "from the batch mean. Compare the exact tail probabilities with the "
             "distribution-free bounds. "
         )

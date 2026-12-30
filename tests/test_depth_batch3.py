@@ -225,9 +225,9 @@ def test_depth_batch3_high_difficulty_structure_capacity(generator_id: str) -> N
 
 def test_depth_batch3_registry_counts() -> None:
     registered = set(generator_ids())
-    assert len(registered) == 290
+    assert len(registered) == 320
     assert set(_all_generator_ids()).issubset(registered)
-    assert len({create_generator(gid).structure_family for gid in registered}) == 141
+    assert len({create_generator(gid).structure_family for gid in registered}) == 156
 
 
 def test_lattice_prompts_do_not_reveal_construction_type() -> None:

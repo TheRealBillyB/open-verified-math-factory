@@ -77,6 +77,17 @@ def _complex_list_key(values: list[Complex]) -> str:
     return ";".join(f"{fraction_text(real)},{fraction_text(imag)}" for real, imag in values)
 
 
+def _coefficient_count_text(count: int) -> str:
+    return f"{count} coefficient" + ("" if count == 1 else "s")
+
+
+_COMPLEX_OUTPUT_CONVENTION = (
+    "Every complex number in coefficients, partial_sums, and cauchy_product "
+    "must be encoded as a [real, imag] pair of exact rational strings, for "
+    'example ["34", "-78"]. '
+)
+
+
 def _coeff_assignment_text(name: str, values: list[Complex]) -> str:
     return ", ".join(
         f"{name}_{index} = {_complex_text(value)}" for index, value in enumerate(values)
@@ -249,7 +260,9 @@ class ComplexPowerSeriesGenerator(L3SpecGenerator):
         second = values["second_coefficients"]
         complex_second = [(Fraction(pair[0]), Fraction(pair[1])) for pair in second]
         assignments = _coeff_assignment_text("b", complex_second)
-        return f"The second finite series has {len(second)} coefficients: {assignments}."
+        return (
+            f"The second finite series has {_coefficient_count_text(len(second))}: {assignments}."
+        )
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
@@ -266,22 +279,22 @@ class ComplexPowerSeriesGenerator(L3SpecGenerator):
                 f"{second_text} Compute the coefficients [a_0, ..., a_(n-1)], "
                 "the exact radius of convergence R = 1/|q|, the partial sums "
                 f"S_n = sum_{{j=0}}^{{n-1}} a_j z^j for n = 1, ..., {values['terms']}, "
-                "and the Cauchy product coefficients c_k = sum_{i+j=k} a_i b_j. Return "
-                "a JSON object with keys coefficients, radius, partial_sums, "
-                "and cauchy_product."
+                "and the Cauchy product coefficients d_k = sum_{i+j=k} a_i b_j. "
+                "Return a JSON object with keys coefficients, radius, "
+                "partial_sums, and cauchy_product. " + _COMPLEX_OUTPUT_CONVENTION
             )
         coefficients = [(Fraction(pair[0]), Fraction(pair[1])) for pair in values["coefficients"]]
         return (
             "Consider the finite polynomial power series "
             f"P(z) = {_polynomial_text(coefficients)} with "
-            f"{len(coefficients)} coefficients c_0, ..., c_(N-1) in ascending "
-            f"degree order. {_coeff_assignment_text('c', coefficients)}. "
+            f"{_coefficient_count_text(len(coefficients))} c_0, ..., c_(N-1) in "
+            "ascending degree order. " + _coeff_assignment_text("c", coefficients) + ". "
             f"The evaluation point is z = {z}. {second_text} Compute the full "
             "coefficient list, the radius of convergence, the partial sums "
             "S_n = sum_{j=0}^{n-1} c_j z^j for n = 1, ..., N, and the Cauchy "
-            "product coefficients c_k = sum_{i+j=k} c_i b_j. Return a JSON "
+            "product coefficients d_k = sum_{i+j=k} c_i b_j. Return a JSON "
             "object with keys coefficients, radius, partial_sums, and "
-            "cauchy_product."
+            "cauchy_product. " + _COMPLEX_OUTPUT_CONVENTION
         )
 
 
@@ -305,19 +318,21 @@ class ComplexPowerSeriesWordProblemGenerator(ComplexPowerSeriesGenerator):
                 f"Evaluate at z = {z}. {second_text} Write down all truncated "
                 "coefficients, find the convergence radius R = 1/|q|, list the "
                 "successive partial sums at the evaluation point, and form the "
-                "Cauchy product with the companion series. Return JSON with "
-                "keys coefficients, radius, partial_sums, and cauchy_product."
+                "Cauchy product coefficients d_k = sum_{i+j=k} a_i b_j with the "
+                "companion series. Return JSON with keys coefficients, radius, "
+                "partial_sums, and cauchy_product. " + _COMPLEX_OUTPUT_CONVENTION
             )
         coefficients = [(Fraction(pair[0]), Fraction(pair[1])) for pair in values["coefficients"]]
         return (
             "A polynomial generating function is given in ascending degree "
-            f"order by {len(coefficients)} coefficients: "
-            f"{_coeff_assignment_text('c', coefficients)}. Thus P(z) = "
-            f"{_polynomial_text(coefficients)}. Use the evaluation point "
-            f"z = {z}. {second_text} Report the coefficient list, the radius "
-            "of convergence, every partial sum from one through all terms, "
-            "and the Cauchy product with the companion series. Return JSON "
-            "with keys coefficients, radius, partial_sums, and cauchy_product."
+            f"order by {_coefficient_count_text(len(coefficients))}: "
+            + _coeff_assignment_text("c", coefficients)
+            + f". Thus P(z) = {_polynomial_text(coefficients)}. Use the evaluation "
+            f"point z = {z}. {second_text} Report the coefficient list, the radius "
+            "of convergence, every partial sum from one through all terms, and "
+            "the Cauchy product coefficients d_k = sum_{i+j=k} c_i b_j with the "
+            "companion series. Return JSON with keys coefficients, radius, "
+            "partial_sums, and cauchy_product. " + _COMPLEX_OUTPUT_CONVENTION
         )
 
 
@@ -535,8 +550,7 @@ class NormedSpaceGenerator(L3SpecGenerator):
 
     @staticmethod
     def _matrix_text(matrix: list[list[int]]) -> str:
-        rows = [" ".join(str(value) for value in row) for row in matrix]
-        return "\\begin{pmatrix} " + " \\\\ ".join(rows) + " \\end{pmatrix}"
+        return json_answer(matrix)
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

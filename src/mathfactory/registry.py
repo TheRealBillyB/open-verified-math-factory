@@ -198,6 +198,11 @@ def load_builtin_plugins() -> None:
         "mathfactory.verifiers.groups_voting_depth4",
         "mathfactory.verifiers.analysis_functional_depth4",
         "mathfactory.verifiers.probability_control_depth4",
+        "mathfactory.verifiers.logic_categories_depth5",
+        "mathfactory.verifiers.forms_ideals_depth5",
+        "mathfactory.verifiers.groups_inequalities_geometry_depth5",
+        "mathfactory.verifiers.dynamics_pde_depth5",
+        "mathfactory.verifiers.applications_algorithms_depth5",
         "mathfactory.generators.linear_algebra",
         "mathfactory.generators.combinatorics",
         "mathfactory.generators.calculus",
@@ -290,6 +295,11 @@ def load_builtin_plugins() -> None:
         "mathfactory.generators.groups_voting_depth4",
         "mathfactory.generators.analysis_functional_depth4",
         "mathfactory.generators.probability_control_depth4",
+        "mathfactory.generators.logic_categories_depth5",
+        "mathfactory.generators.forms_ideals_depth5",
+        "mathfactory.generators.groups_inequalities_geometry_depth5",
+        "mathfactory.generators.dynamics_pde_depth5",
+        "mathfactory.generators.applications_algorithms_depth5",
     ):
         importlib.import_module(module_name)
     _BUILTINS_LOADED = True

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
 
 import pytest
@@ -241,7 +242,62 @@ def test_depth_batch4_prompts_avoid_raw_json_and_mode_spoilers(
 
 def test_depth_batch4_registry_counts() -> None:
     registered = set(generator_ids())
-    assert len(registered) == 290
+    assert len(registered) == 320
     assert set(_all_generator_ids()).issubset(registered)
-    assert len({create_generator(gid).structure_family for gid in registered}) == 141
-    assert len({code[:3] for gid in registered for code in create_generator(gid).msc_codes}) == 120
+    assert len({create_generator(gid).structure_family for gid in registered}) == 156
+    assert len({code[:3] for gid in registered for code in create_generator(gid).msc_codes}) == 135
+
+
+def test_concentration_word_prompt_interpolates_deviation() -> None:
+    generator = create_generator("msc60_concentration_bound_word_v1")
+    problem = generator.generate(rng_for(derive_seed(41, generator.seed_scope, 0)), 1)
+    deviation = problem.problem_spec["inputs"]["k"]
+    assert f"at least {deviation} from the batch mean" in problem.problem
+    assert "{deviation}" not in problem.problem
+
+
+def test_normed_space_prompts_use_nested_matrix_lists() -> None:
+    for generator_id in ("msc46_normed_space_v1", "msc46_normed_space_word_v1"):
+        generator = create_generator(generator_id)
+        problem = generator.generate(rng_for(derive_seed(42, generator.seed_scope, 0)), 5)
+        matrix = problem.problem_spec["inputs"]["A"]
+        assert "\\begin{pmatrix}" not in problem.problem
+        assert f"{json.dumps(matrix, separators=(',', ':'))}" in problem.problem
+
+
+def test_power_series_prompts_state_complex_encoding_and_d_k() -> None:
+    for generator_id in (
+        "msc30_complex_power_series_v1",
+        "msc30_complex_power_series_word_v1",
+    ):
+        generator = create_generator(generator_id)
+        for index in range(20):
+            problem = generator.generate(
+                rng_for(derive_seed(43, generator.seed_scope, index)),
+                1,
+            )
+            assert "1 coefficients" not in problem.problem
+            assert "[real, imag]" in problem.problem
+            assert '["34", "-78"]' in problem.problem
+            assert "c_k = sum_{i+j=k}" not in problem.problem
+            assert "d_k = sum_{i+j=k}" in problem.problem
+
+
+def test_all_registered_prompts_have_no_unformatted_placeholders() -> None:
+    placeholder = re.compile(r"(?<![\\A-Za-z])\{([a-z_][a-z0-9_]{2,})\}")
+    for generator_id in generator_ids():
+        generator = create_generator(generator_id)
+        for difficulty in (1, 5, 10):
+            for index in range(2):
+                problem = generator.generate(
+                    rng_for(derive_seed(91, generator.seed_scope, index)),
+                    difficulty,
+                )
+                match = placeholder.search(problem.problem)
+                assert match is None, (
+                    generator_id,
+                    difficulty,
+                    index,
+                    match.group(0),
+                    problem.problem,
+                )

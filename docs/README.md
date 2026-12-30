@@ -1,6 +1,6 @@
 # Open Verified Math Dataset (`MathDataset`)
 
-**Status:** Wave 1 complete; Wave 2 Batches 1–3 reviewed; Wave 2 Batch 4 and Depth Batches 1–4 implemented and pending external review.
+**Status:** Wave 1 complete; Wave 2 Batches 1–3 reviewed; Wave 2 Batch 4 and Depth Batches 1–5 implemented and pending external review.
 **Last Updated:** 2026-12-30
 **Target Platform:** Hugging Face Datasets (Parquet + bundled deterministic verifier suite)
 
@@ -37,6 +37,7 @@ The pipeline is explicitly designed to run cheaply on a single consumer workstat
 - **[DEPTH_BATCH2.md](DEPTH_BATCH2.md)** — Sixteen L3-first sub-branch families across 05B/05C, 11B/11N, 13P, 15B, 20D, 26C, 34B, 35L, 51N, 60G, 62E, 65D, 65F, and 90B.
 - **[DEPTH_BATCH3.md](DEPTH_BATCH3.md)** — Fifteen L3-first families across 03C, 06B, 11C, 11G, 12F, 14Q, 20C, 30C, 34C, 35J, 42C, 52B, 53C, 62H, and 65L, plus Depth Batch 2 quick polish.
 - **[DEPTH_BATCH4.md](DEPTH_BATCH4.md)** — Fifteen L3-first families across 03E, 05E, 11E, 11R, 13F, 16S, 20F, 30B, 33B, 46B, 60F, 62C, 68R, 91B, and 93C, plus Batch 3 anti-spoiler and prose fixes.
+- **[DEPTH_BATCH5.md](DEPTH_BATCH5.md)** — Fifteen L3-first families across 03D, 06D, 11F, 11J, 14M, 18A, 20G, 26D, 34D, 35F, 37E, 51F, 60K, 65M, and 68W, plus Batch 4 prompt formatting fixes.
 - **[PHASE0_STATUS.md](PHASE0_STATUS.md)** — Implemented baseline, verification results, and limitations to resolve before scale.
 - **[DEVELOPMENT.md](DEVELOPMENT.md)** — Local setup, commands, quality gates, and generated-file policy.
 - **[DATASET_CARD.md](DATASET_CARD.md)** — Draft publication documentation; statistics and license remain pending.

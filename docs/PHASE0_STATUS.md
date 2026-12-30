@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-30
 **Status:** Phase 0 and Wave 1 complete; Wave 2 Batches 1–3 reviewed; Wave 2
-Batch 4 and Depth Batches 1–4 implemented and pending external review.
+Batch 4 and Depth Batches 1–5 implemented and pending external review.
 
 ## Implemented
 
@@ -66,11 +66,11 @@ Batch 4 and Depth Batches 1–4 implemented and pending external review.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 2705 tests pass.
-- `run_selftest(..., samples=1000, master_seed=42)`: all 30 Depth Batch 4
-  variants and the ten modified Depth Batch 3 prompt-fix variants pass
+- pytest: 3087 tests pass.
+- `run_selftest(..., samples=1000, master_seed=42)`: all 30 Depth Batch 5
+  variants and the six modified Depth Batch 4 prompt-fix variants pass
   generated-answer, mutant-answer, corrupted-step, and extra-step checks.
-  Together with earlier batch validation, all 290 registered variants now have
+  Together with earlier batch validation, all 320 registered variants now have
   1,000-sample validation.
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
 - Split assignment is stable across different master seeds, and combined shard
@@ -93,8 +93,8 @@ Batch 4 and Depth Batches 1–4 implemented and pending external review.
    implemented and equivalent at 1M candidates, but larger runs still need
    memory, commit-latency, and recovery validation on the target workstation.
 2. **Coverage is still shallow relative to full MSC2020.** Wave 1, Wave 2
-    Batches 1–4, and Depth Batches 1–4 now provide 141 structure families (290
-    variants), covering all 60 mathematical top-level branches and 120
+    Batches 1–4, and Depth Batches 1–5 now provide 156 structure families (320
+    variants), covering all 60 mathematical top-level branches and 135
     three-character sub-branches; broader sub-branch depth remains future work.
 3. **Difficulty values are generator-assigned, not calibrated** against a baseline
    model or human review.
@@ -108,6 +108,16 @@ Batch 4 and Depth Batches 1–4 implemented and pending external review.
    generator needs structural-key review to avoid both false merges and missed
    duplicates.
 8. **No license has been selected and no dataset has been published.**
+
+## Depth Batch 5
+
+Depth Batch 5 is implemented and pending independent review. It adds 15
+L3-first families (30 variants) across 03D, 06D, 11F, 11J, 14M, 18A, 20G,
+26D, 34D, 35F, 37E, 51F, 60K, 65M, and 68W. It also fixes literal
+placeholder, matrix-rendering, complex-encoding, and coefficient-notation
+issues in Batch 4 prompts, with a global placeholder regression. The
+collection now has 156 structure families, 320 registered variants, and 135
+three-character sub-branches. See [DEPTH_BATCH5.md](DEPTH_BATCH5.md).
 
 ## Depth Batch 4
 
@@ -208,7 +218,7 @@ sink and its 1M benchmark are documented in
 
 ## Next Engineering Step
 
-Pause for external review of Wave 2 Batch 4 and Depth Batches 1–4. After
-review, continue with additional L3-first computational sub-branch depth
-batches toward ~150 top computational sub-branches, then run the 10M-candidate
-memory/recovery benchmark before the first large release.
+Pause for external review of Wave 2 Batch 4 and Depth Batches 1–5. After
+review, continue with Depth Batch 6 to reach the 150 three-character
+sub-branch milestone, then run the 10M-candidate memory/recovery benchmark
+before the first large release.
