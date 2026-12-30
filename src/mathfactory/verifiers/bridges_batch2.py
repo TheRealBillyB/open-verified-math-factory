@@ -14,6 +14,7 @@ from ..verification import (
     parse_sympy_expression,
 )
 from .spec_base import SpecVerifierBase
+from .wave2_common import parse_bounded_fraction
 
 
 def _fraction(value: object) -> Fraction:
@@ -22,10 +23,10 @@ def _fraction(value: object) -> Fraction:
     if isinstance(value, int):
         return Fraction(value)
     if isinstance(value, str):
-        try:
-            return Fraction(value)
-        except (ValueError, ZeroDivisionError) as exc:
-            raise CandidateParseError("invalid rational value") from exc
+        parsed = parse_bounded_fraction(value)
+        if parsed is None:
+            raise CandidateParseError("invalid rational value")
+        return parsed
     raise CandidateParseError("expected an exact rational")
 
 

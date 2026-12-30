@@ -10,7 +10,7 @@ from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
 from .batch4_common import L3SpecVerifierBase, step_text
-from .wave2_common import fraction_text, fraction_value
+from .wave2_common import fraction_text, fraction_value, parse_bounded_fraction
 
 _X = sp.Symbol("x")
 _Y = sp.Symbol("y")
@@ -569,10 +569,10 @@ def _normalize_nullable(value: object) -> object:
     if isinstance(value, int):
         return ("number", Fraction(value))
     if isinstance(value, str):
-        try:
-            return ("number", Fraction(value))
-        except (ValueError, ZeroDivisionError):
-            return ("string", value)
+        parsed = parse_bounded_fraction(value)
+        if parsed is not None:
+            return ("number", parsed)
+        return ("string", value)
     if isinstance(value, list):
         return ("list", tuple(_normalize_nullable(item) for item in value))
     if isinstance(value, dict):

@@ -64,6 +64,36 @@ def _multiply_polynomials(first: list[int], second: list[int]) -> list[int]:
     return _trim(product)
 
 
+def _proportional_integer_sequences(
+    first: list[int],
+    second: list[int],
+) -> bool:
+    if len(first) != len(second):
+        return False
+    ratio: Fraction | None = None
+    for first_value, second_value in zip(first, second, strict=True):
+        if first_value == 0:
+            if second_value != 0:
+                return False
+            continue
+        if ratio is None:
+            ratio = Fraction(second_value, first_value)
+        elif second_value != ratio * first_value:
+            return False
+    return True
+
+
+def _proportional_integer_matrices(
+    first: list[list[int]],
+    second: list[list[int]],
+) -> bool:
+    if len(first) != len(second):
+        return False
+    first_flat = [value for row in first for value in row]
+    second_flat = [value for row in second for value in row]
+    return _proportional_integer_sequences(first_flat, second_flat)
+
+
 def _sylvester_integer_matrix(first: list[int], second: list[int]) -> list[list[int]]:
     """Sylvester matrix in descending coefficient order."""
     first_degree = len(first) - 1
@@ -216,6 +246,10 @@ def _build_univariate(
                 and len(second_candidate) == second_degree + 1
                 and max(map(abs, first_candidate), default=0) <= bound
                 and max(map(abs, second_candidate), default=0) <= bound
+                and not _proportional_integer_sequences(
+                    first_candidate,
+                    second_candidate,
+                )
             ):
                 first = first_candidate
                 second = second_candidate
@@ -223,6 +257,15 @@ def _build_univariate(
     if first is None or second is None:
         first = _random_polynomial(rng, first_degree, bound)
         second = _random_polynomial(rng, second_degree, bound)
+        for _ in range(100):
+            if not _proportional_integer_sequences(first, second):
+                break
+            first = _random_polynomial(rng, first_degree, bound)
+            second = _random_polynomial(rng, second_degree, bound)
+        else:
+            second[0] = 0 if first[0] != 0 else 1
+            if _proportional_integer_sequences(first, second):
+                raise ArithmeticError("failed to construct non-proportional pair")
 
     gcd_degree = int(_monic_gcd(first, second).degree())
     membership_choice = rng.randrange(4)
@@ -279,6 +322,22 @@ def _bivariate_polynomial(matrix: list[list[int]]) -> sp.Poly:
             if coefficient:
                 expression += coefficient * _X**x_power * _Y**y_power
     return sp.Poly(expression, _X, _Y)
+
+
+def _bivariate_multiply(
+    first: list[list[int]],
+    second: list[list[int]],
+) -> list[list[int]]:
+    result = [
+        [0 for _ in range(len(first[0]) + len(second[0]) - 1)]
+        for _ in range(len(first) + len(second) - 1)
+    ]
+    for first_y, first_row in enumerate(first):
+        for second_y, second_row in enumerate(second):
+            for first_x, first_value in enumerate(first_row):
+                for second_x, second_value in enumerate(second_row):
+                    result[first_y + second_y][first_x + second_x] += first_value * second_value
+    return result
 
 
 def _bivariate_resultant_coefficients(first: list[list[int]], second: list[list[int]]) -> list[int]:
@@ -363,10 +422,58 @@ def _build_bivariate(
     second_x_degree = rng.randint(min_degree, max_degree)
     second_y_degree = rng.randint(min_degree, max_degree)
     first = _random_bivariate_matrix(rng, first_x_degree, first_y_degree, bound)
-    if rng.randrange(8) == 0:
-        second = [row[:] for row in first]
+    second = _random_bivariate_matrix(
+        rng,
+        second_x_degree,
+        second_y_degree,
+        bound,
+    )
+    for _ in range(100):
+        if not _proportional_integer_matrices(first, second):
+            break
+        second = _random_bivariate_matrix(
+            rng,
+            second_x_degree,
+            second_y_degree,
+            bound,
+        )
     else:
-        second = _random_bivariate_matrix(rng, second_x_degree, second_y_degree, bound)
+        second[0][0] = 0 if first[0][0] != 0 else 1
+        if _proportional_integer_matrices(first, second):
+            raise ArithmeticError("failed to construct non-proportional matrices")
+
+    if max_degree >= 2 and rng.randrange(8) == 0:
+        cofactor_bound = max(2, bound // 10)
+        cofactor_degree = max_degree - 1
+        first_cofactor = _random_bivariate_matrix(
+            rng,
+            cofactor_degree,
+            cofactor_degree,
+            cofactor_bound,
+        )
+        second_cofactor = _random_bivariate_matrix(
+            rng,
+            cofactor_degree,
+            cofactor_degree,
+            cofactor_bound,
+        )
+        if not _proportional_integer_matrices(first_cofactor, second_cofactor):
+            common = [
+                [rng.randint(-cofactor_bound, cofactor_bound), 1],
+                [1, 0],
+            ]
+            common_first = _bivariate_multiply(common, first_cofactor)
+            common_second = _bivariate_multiply(common, second_cofactor)
+            if (
+                max(
+                    abs(value)
+                    for matrix in (common_first, common_second)
+                    for row in matrix
+                    for value in row
+                )
+                <= bound
+            ):
+                first, second = common_first, common_second
 
     resultant_y = _bivariate_resultant_coefficients(first, second)
     resultant_at_y0 = resultant_y[0]

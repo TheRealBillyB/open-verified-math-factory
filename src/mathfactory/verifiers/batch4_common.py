@@ -7,6 +7,7 @@ from typing import Any
 from ..models import VerificationLevel
 from ..verification import CandidateParseError, parse_json_answer
 from .spec_base import SpecVerifierBase
+from .wave2_common import parse_bounded_fraction
 
 
 def step_text(operation: str, **values: Any) -> str:
@@ -21,10 +22,10 @@ def _normalize(value: object) -> object:
     if isinstance(value, int):
         return ("number", Fraction(value))
     if isinstance(value, str):
-        try:
-            return ("number", Fraction(value))
-        except (ValueError, ZeroDivisionError):
-            return ("string", value)
+        parsed = parse_bounded_fraction(value)
+        if parsed is not None:
+            return ("number", parsed)
+        return ("string", value)
     if isinstance(value, list):
         return ("list", tuple(_normalize(item) for item in value))
     if isinstance(value, dict):

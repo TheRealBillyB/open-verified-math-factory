@@ -354,17 +354,16 @@ class BvpGreenGenerator(L3SpecGenerator):
         degree = min(8, 1 + difficulty)
         coefficient_bound = 4 + 2 * difficulty
         f_coefficients = _random_integer_polynomial(rng, degree, coefficient_bound)
-        length = rng.randint(1, min(20, 4 + difficulty))
+        length = rng.randint(2, max(2, min(20, 4 + difficulty)))
         coordinate_bound = min(20, 2 + difficulty)
         boundary_a = rng.randint(-coordinate_bound, coordinate_bound)
         boundary_b = rng.randint(-coordinate_bound, coordinate_bound)
-        point_count = min(3, 1 + difficulty // 3, length + 1)
-        x_points = sorted(rng.sample(range(length + 1), point_count))
-        pair_count = min(3, 1 + difficulty // 4, (length + 1) ** 2)
-        all_pairs = [
-            (x_value, s_value) for x_value in range(length + 1) for s_value in range(length + 1)
-        ]
-        green_pairs = sorted(rng.sample(all_pairs, pair_count))
+        interior = list(range(1, length))
+        point_count = min(3, 1 + difficulty // 3, len(interior))
+        x_points = sorted(rng.sample(interior, point_count))
+        pair_count = min(3, 1 + difficulty // 4, len(interior) ** 2)
+        interior_pairs = [(x_value, s_value) for x_value in interior for s_value in interior]
+        green_pairs = sorted(rng.sample(interior_pairs, pair_count))
         green_points = [list(pair) for pair in green_pairs]
 
         particular = _bvp_particular(f_coefficients, length)

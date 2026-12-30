@@ -561,3 +561,127 @@ def test_iterative_solver_rejects_oversized_block_parameters() -> None:
                 "iterations": 1,
             },
         )
+
+
+def test_gambler_ruin_biased_walk_is_bounded_and_readable() -> None:
+    generator = create_generator("msc60_gambler_ruin_v1")
+    biased = None
+    for index in range(40):
+        problem = generator.generate(
+            rng_for(derive_seed(3, generator.seed_scope, index)),
+            10,
+        )
+        if problem.problem_spec["inputs"]["p"] != "1/2":
+            biased = problem
+            break
+    assert biased is not None
+    assert biased.problem_spec["inputs"]["N"] <= 18
+    assert len(biased.final_answer) < 250
+    with pytest.raises(CandidateParseError):
+        _derive(
+            "msc60_gambler_ruin_verifier_v1",
+            "gambler_ruin",
+            {"N": 19, "i": 5, "p": "1/5"},
+        )
+
+
+def _proportional_sequences(first: list[int], second: list[int]) -> bool:
+    if len(first) != len(second):
+        return False
+    ratio: Fraction | None = None
+    for left, right in zip(first, second, strict=True):
+        if left == 0:
+            if right != 0:
+                return False
+            continue
+        if ratio is None:
+            ratio = Fraction(right, left)
+        elif right != ratio * left:
+            return False
+    return True
+
+
+def test_resultant_generation_avoids_scalar_multiple_pairs() -> None:
+    generator = create_generator("msc13_resultant_membership_v1")
+    checked = 0
+    for difficulty in range(1, 11):
+        for index in range(30):
+            problem = generator.generate(
+                rng_for(derive_seed(44, generator.seed_scope, index)),
+                difficulty,
+            )
+            values = problem.problem_spec["inputs"]
+            if values["mode"] == "univariate":
+                first = values["f"]
+                second = values["g"]
+            else:
+                first = [value for row in values["f"] for value in row]
+                second = [value for row in values["g"] for value in row]
+                max_degree = min(4, 1 + difficulty // 3)
+                x_degree = max(
+                    column
+                    for column in range(len(values["f"][0]))
+                    if any(row[column] for row in values["f"])
+                )
+                y_degree = max(row for row in range(len(values["f"])) if any(values["f"][row]))
+                assert x_degree <= max_degree
+                assert y_degree <= max_degree
+            assert not _proportional_sequences(first, second)
+            checked += 1
+    assert checked == 300
+
+
+def test_order_statistics_use_multiple_draws_and_clean_wording() -> None:
+    generator = create_generator("msc62_distribution_contingency_v1")
+    word = create_generator("msc62_distribution_contingency_word_v1")
+    found = 0
+    for index in range(100):
+        problem = generator.generate(
+            rng_for(derive_seed(9, generator.seed_scope, index)),
+            10,
+        )
+        if problem.problem_spec["inputs"]["mode"] != "order_statistics":
+            continue
+        found += 1
+        assert problem.problem_spec["inputs"]["n"] >= 5
+        word_problem = word.generate(
+            rng_for(derive_seed(9, word.seed_scope, index)),
+            10,
+        )
+        assert "1-th" not in word_problem.problem
+        assert "2-th" not in word_problem.problem
+        assert "3-th" not in word_problem.problem
+        assert "order statistic X_(k) with k = " in word_problem.problem
+    assert found > 0
+
+
+def test_green_evaluation_points_are_interior() -> None:
+    generator = create_generator("msc34_bvp_green_v1")
+    for difficulty in range(1, 11):
+        for index in range(10):
+            problem = generator.generate(
+                rng_for(derive_seed(10, generator.seed_scope, index)),
+                difficulty,
+            )
+            values = problem.problem_spec["inputs"]
+            length = values["L"]
+            assert all(0 < point < length for point in values["x_points"])
+            assert all(
+                0 < x_value < length and 0 < s_value < length
+                for x_value, s_value in values["green_points"]
+            )
+
+
+def test_point_line_prompt_renders_signs_cleanly() -> None:
+    generator = create_generator("msc51_circle_geometry_v1")
+    for index in range(100):
+        problem = generator.generate(
+            rng_for(derive_seed(11, generator.seed_scope, index)),
+            10,
+        )
+        if problem.problem_spec["inputs"]["mode"] != "point_line":
+            continue
+        assert "+ -" not in problem.problem
+        if problem.problem_spec["inputs"]["line"][1] < 0:
+            assert " - " in problem.problem
+            break

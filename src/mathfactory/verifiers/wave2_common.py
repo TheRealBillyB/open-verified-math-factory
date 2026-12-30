@@ -7,9 +7,14 @@ import sympy as sp
 
 from ..verification import (
     CandidateParseError,
+    bounded_fraction_or_none,
     expression_is_zero,
     parse_sympy_expression,
 )
+
+
+def parse_bounded_fraction(value: object) -> Fraction | None:
+    return bounded_fraction_or_none(value)
 
 
 def fraction_value(value: object, *, label: str = "value") -> Fraction:
@@ -18,10 +23,10 @@ def fraction_value(value: object, *, label: str = "value") -> Fraction:
     if isinstance(value, int):
         return Fraction(value)
     if isinstance(value, str):
-        try:
-            return Fraction(value)
-        except (ValueError, ZeroDivisionError) as exc:
-            raise CandidateParseError(f"invalid rational {label}") from exc
+        parsed = parse_bounded_fraction(value)
+        if parsed is None:
+            raise CandidateParseError(f"invalid rational {label}")
+        return parsed
     raise CandidateParseError(f"{label} must be an exact rational")
 
 

@@ -10,6 +10,23 @@ from .batch4_common import L3SpecGenerator, json_answer, step_text
 from .wave2_common import fraction_text
 
 
+def _linear_equation_text(a: int, b: int, c: int) -> str:
+    terms: list[str] = []
+    for coefficient, variable in ((a, "x"), (b, "y")):
+        if coefficient == 0:
+            continue
+        magnitude = abs(coefficient)
+        if not terms:
+            terms.append(f"{'-' if coefficient < 0 else ''}{magnitude}*{variable}")
+        else:
+            terms.append(f" {'-' if coefficient < 0 else '+'} {magnitude}*{variable}")
+    if c or not terms:
+        if not terms:
+            return f"{c} = 0"
+        terms.append(f" {'-' if c < 0 else '+'} {abs(c)}")
+    return "".join(terms) + " = 0"
+
+
 def _sorted_intersections(points: list[tuple[int, int]]) -> list[list[int]]:
     """Return distinct integer intersection points in lexicographic order."""
     return [[x, y] for x, y in sorted(set(points))]
@@ -188,12 +205,11 @@ class CircleGeometryGenerator(L3SpecGenerator):
             )
         return (
             f"Consider the point ({values['point'][0]},{values['point'][1]}) and "
-            f"the line {values['line'][0]}*x + {values['line'][1]}*y + "
-            f"{values['line'][2]} = 0. Compute the squared perpendicular "
-            "distance from the point to the line using exact rational "
-            "arithmetic: for a point (px,py) and line a*x+b*y+c=0 it is "
-            "(a*px+b*py+c)^2/(a^2+b^2). Return a JSON object with key "
-            "distance_squared."
+            f"the line {_linear_equation_text(*values['line'])}. Compute the "
+            "squared perpendicular distance from the point to the line using "
+            "exact rational arithmetic: for a point (px,py) and line "
+            "a*x+b*y+c=0 it is (a*px+b*py+c)^2/(a^2+b^2). Return a JSON object "
+            "with key distance_squared."
         )
 
 
@@ -235,11 +251,10 @@ class CircleGeometryWordProblemGenerator(CircleGeometryGenerator):
         return (
             "A sensor is located at "
             f"({values['point'][0]},{values['point'][1]}). A straight boundary "
-            f"follows {values['line'][0]}*x + {values['line'][1]}*y + "
-            f"{values['line'][2]} = 0. Find the squared perpendicular distance "
-            "from the sensor to the boundary as an exact rational, using "
-            "(a*px+b*py+c)^2/(a^2+b^2) for a point (px,py) and line "
-            "a*x+b*y+c=0. Return JSON with key distance_squared."
+            f"follows {_linear_equation_text(*values['line'])}. Find the squared "
+            "perpendicular distance from the sensor to the boundary as an exact "
+            "rational, using (a*px+b*py+c)^2/(a^2+b^2) for a point (px,py) and "
+            "line a*x+b*y+c=0. Return JSON with key distance_squared."
         )
 
 
@@ -261,11 +276,11 @@ class GamblerRuinGenerator(L3SpecGenerator):
         difficulty: int,
     ) -> tuple[dict[str, Any], str, tuple[str, ...], str]:
         max_n = 20 + 18 * difficulty
-        n_value = rng.randint(3, max_n)
-        start = rng.randint(1, n_value - 1)
-        denominator_bound = 10 + 5 * difficulty
+        denominator_bound = min(20, 10 + 5 * difficulty)
         denominator = rng.randint(2, denominator_bound)
         p = Fraction(rng.randint(1, denominator - 1), denominator)
+        n_value = rng.randint(3, max_n) if p == Fraction(1, 2) else rng.randint(3, min(18, max_n))
+        start = rng.randint(1, n_value - 1)
         q = 1 - p
         success, expected = self._success_and_expected(n_value, start, p)
         ruin = 1 - success
@@ -430,7 +445,8 @@ class DistributionContingencyGenerator(L3SpecGenerator):
         if mode == "order_statistics":
             max_draws = min(25, 5 + 2 * difficulty)
             max_population = min(25, 6 + 2 * difficulty)
-            n_draws = rng.randint(1, max_draws)
+            min_draws = min(5, 1 + difficulty // 2)
+            n_draws = rng.randint(min_draws, max_draws)
             population = rng.randint(1, max_population)
             k = rng.randint(1, n_draws)
             m_value = rng.randint(1, population)
@@ -606,8 +622,8 @@ class DistributionContingencyWordProblemGenerator(DistributionContingencyGenerat
                 "A quality-control experiment records "
                 f"{values['n']} independent uniform draws from the integer "
                 f"labels 1 through {values['N']}, with replacement. Order the "
-                f"draws and select the {values['k']}-th smallest value "
-                "X_(k). Find the exact probability that this order statistic "
+                f"draws and select the order statistic X_(k) with k = {values['k']}. "
+                "Find the exact probability that this order statistic "
                 f"is at most {values['m']}, its exact expected value, and the "
                 f"exact probability that it equals {values['x']}. Use "
                 "F_k(t) = P(at least k draws are <= t) and "

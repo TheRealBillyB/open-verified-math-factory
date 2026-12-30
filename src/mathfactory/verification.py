@@ -14,7 +14,9 @@ from typing import Any
 import sympy as sp
 
 _INTEGER_RE = re.compile(r"[+-]?\d+")
+_RATIONAL_TEXT_RE = re.compile(r"[+-]?\d+(?:\.\d+)?(?:/[+-]?\d+)?")
 _MAX_INPUT_LENGTH = 10_000
+_MAX_RATIONAL_TEXT_LENGTH = 10_000
 _MAX_AST_NODES = 256
 _MAX_INTEGER_BITS = 4096
 _MAX_EXPONENT = 64
@@ -86,12 +88,24 @@ def parse_exact_int(candidate: str) -> int:
 
 def parse_exact_rational(candidate: str) -> Fraction:
     value = candidate.strip()
-    if len(value) > 10_000:
-        raise CandidateParseError("exact rational is too large")
+    if len(value) > _MAX_RATIONAL_TEXT_LENGTH or not _RATIONAL_TEXT_RE.fullmatch(value):
+        raise CandidateParseError("expected an exact rational")
     try:
         return Fraction(value)
     except (ValueError, ZeroDivisionError) as exc:
         raise CandidateParseError("expected an exact rational") from exc
+
+
+def bounded_fraction_or_none(value: object) -> Fraction | None:
+    if not isinstance(value, str):
+        return None
+    stripped = value.strip()
+    if len(stripped) > _MAX_RATIONAL_TEXT_LENGTH or not _RATIONAL_TEXT_RE.fullmatch(stripped):
+        return None
+    try:
+        return Fraction(stripped)
+    except (ValueError, ZeroDivisionError):
+        return None
 
 
 def parse_json_answer(candidate: str) -> Any:

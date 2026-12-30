@@ -103,14 +103,16 @@ instance ceiling.
 | BVP/Green functions | 10,000 / 10,000 |
 | d'Alembert waves | 10,000 / 10,000 |
 | Circle geometry | 9,090 / 10,000 |
-| Gambler's ruin | 9,956 / 10,000 |
+| Gambler's ruin | 6,664 / 10,000 |
 | Distribution/contingency | 9,888 / 10,000 |
 | Quadrature error | 10,000 / 10,000 |
 | Iterative linear solver | 10,000 / 10,000 |
 | Network flow | 10,000 / 10,000 |
 
 The default pytest capacity probes use 150 symbolic-family draws. Larger
-probes stay outside the default suite.
+probes stay outside the default suite. The biased gambler's-ruin construction
+alone has 19,152 parameter combinations at difficulty 10 before fair walks are
+included, so its smaller finite-sample distinct count is not a capacity limit.
 
 ## Validation
 
@@ -124,6 +126,24 @@ probes stay outside the default suite.
   RLVR round-trips, all 16 new MSC codes, high-capacity structures, registry
   counts, and targeted exact-value regressions for every new family.
 - The package builds successfully.
+
+## Post-Review Quick Polish
+
+- Biased gambler's-ruin walks (`p != 1/2`) are capped at `N <= 18` with
+  probability denominators at most 20, keeping exact rationals readable. Fair
+  walks retain larger `N` because their closed forms stay compact.
+- Bivariate resultants are regenerated whenever `f` and `g` would be scalar
+  multiples, eliminating trivial identical-polynomial cases.
+- Order-statistic tasks use at least five draws at difficulty 10 (and at least
+  two from difficulty 2 onward); word prompts use `the order statistic X_(k)
+  with k = ...` rather than malformed ordinals.
+- Green-function evaluations use interior points `0 < x,s < L` whenever the
+  interval has interior lattice points.
+- Point-line prompts format signed coefficients as `-25*x - 13*y + 15 = 0`
+  rather than `... + -13*y ...`.
+
+Regression tests cover each case. See [DEPTH_BATCH3.md](DEPTH_BATCH3.md) for the
+combined validation run.
 
 ## SQLite Smoke Generation
 

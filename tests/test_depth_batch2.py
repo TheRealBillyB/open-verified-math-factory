@@ -235,6 +235,6 @@ def test_depth_batch2_high_difficulty_structure_capacity(generator_id: str) -> N
 
 def test_depth_batch2_registry_counts() -> None:
     registered = set(generator_ids())
-    assert len(registered) == 230
+    assert len(registered) == 260
     assert set(_all_generator_ids()).issubset(registered)
-    assert len({create_generator(gid).structure_family for gid in registered}) == 111
+    assert len({create_generator(gid).structure_family for gid in registered}) == 126

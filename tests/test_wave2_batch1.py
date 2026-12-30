@@ -341,5 +341,5 @@ def test_wave1_prose_polish_regressions() -> None:
 
 def test_wave2_batch1_registry_contains_all_new_generators() -> None:
     registered = set(generator_ids())
-    assert len(registered) == 230
+    assert len(registered) == 260
     assert set(_all_generator_ids()).issubset(registered)

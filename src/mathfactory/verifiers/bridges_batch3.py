@@ -11,11 +11,11 @@ from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
     expressions_equivalent,
-    parse_exact_rational,
     parse_json_answer,
     parse_sympy_expression,
 )
 from .spec_base import SpecVerifierBase
+from .wave2_common import parse_bounded_fraction
 
 
 def _fraction(value: object) -> Fraction:
@@ -24,10 +24,10 @@ def _fraction(value: object) -> Fraction:
     if isinstance(value, int):
         return Fraction(value)
     if isinstance(value, str):
-        try:
-            return Fraction(value)
-        except (ValueError, ZeroDivisionError) as exc:
-            raise CandidateParseError("invalid rational") from exc
+        parsed = parse_bounded_fraction(value)
+        if parsed is None:
+            raise CandidateParseError("invalid rational")
+        return parsed
     raise CandidateParseError("expected a rational")
 
 
@@ -69,7 +69,7 @@ class StepDensityProbabilityVerifier(SpecVerifierBase):
     ) -> object:
         self.require_no_steps(steps)
         breakpoints, weights, events = self._parse_spec(spec)
-        candidate = parse_exact_rational(candidate_answer)
+        candidate = _fraction(candidate_answer)
         normalizer = sum(
             weight * (breakpoints[index + 1] - breakpoints[index])
             for index, weight in enumerate(weights)

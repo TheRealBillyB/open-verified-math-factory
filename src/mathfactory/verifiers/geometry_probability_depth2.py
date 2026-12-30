@@ -385,6 +385,8 @@ class GamblerRuinVerifier(L3SpecVerifierBase):
             raise CandidateParseError("p must be strictly between 0 and 1")
         if p.denominator > MAX_P_DENOMINATOR:
             raise CandidateParseError("p denominator exceeds the safe bound")
+        if p != Fraction(1, 2) and n_value > 18:
+            raise CandidateParseError("biased walks require N at most 18")
         q = 1 - p
         success, expected = self._success_and_expected(n_value, start, p)
         self._check_difference_equations(n_value, p)
