@@ -72,12 +72,8 @@ _LATTICE_OUTPUT_CONVENTION = (
     "join and meet of elements[i] and elements[j]."
 )
 
-_LATTICE_MODE_DESCRIPTIONS = {
-    "boolean": "a Boolean subset lattice",
-    "chain": "a finite chain",
-    "diamond": "the five-element diamond lattice M3",
-    "pentagon": "the five-element pentagon lattice N5",
-}
+# Lattice construction mode is intentionally omitted from prompts; order pairs
+# are the complete mathematical input.
 
 
 def _exact_integer(value: Fraction, *, label: str) -> int:
@@ -524,23 +520,20 @@ def _order_pairs_text(order_pairs: list[list[int]]) -> str:
 
 def _lattice_prompt(spec: dict[str, Any], *, word: bool) -> str:
     inputs = spec["inputs"]
-    mode = inputs["mode"]
     elements = inputs["elements"]
     order_pairs = inputs["order_pairs"]
     element_text = ", ".join(str(element) for element in elements)
     order_text = _order_pairs_text(order_pairs)
-    description = _LATTICE_MODE_DESCRIPTIONS[mode]
     if word:
         opening = (
             f"A finite hierarchy of access levels has elements {element_text}. "
-            f"Its precedence order is {description} after relabelling. The "
-            f"complete list of order pairs [a,b] meaning a <= b is {order_text}. "
+            f"The complete list of precedence pairs [a,b] meaning a <= b is "
+            f"{order_text}. "
         )
     else:
         opening = (
             f"Let L = {{{element_text}}} be a finite lattice with order <=. "
-            f"The order is {description} after relabelling. The complete list "
-            f"of order pairs [a,b] meaning a <= b is {order_text}. "
+            f"The complete list of order pairs [a,b] meaning a <= b is {order_text}. "
         )
     semantics = (
         "Every listed pair includes all reflexive and transitive consequences; "

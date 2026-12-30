@@ -390,15 +390,32 @@ class PlanarOdeGenerator(L3SpecGenerator):
             c_value = Fraction(-1)
             d_value = Fraction(0)
         elif mode == "node":
-            positive_values = [value for value in values if value > 0]
-            negative_values = [value for value in values if value < 0]
+            node_numerator_bound = min(24, 6 + 2 * difficulty)
+            node_denominator = min(4, 2 + difficulty // 4)
+            node_values = [
+                Fraction(numerator, node_denominator)
+                for numerator in range(-node_numerator_bound, node_numerator_bound + 1)
+            ]
+            positive_values = [value for value in node_values if value > 0]
+            negative_values = [value for value in node_values if value < 0]
             choices = positive_values if rng.randrange(2) else negative_values
             first_rate = rng.choice(choices)
             second_rate = first_rate if rng.randrange(4) == 0 else rng.choice(choices)
-            a_value = first_rate
-            b_value = Fraction(0)
-            c_value = Fraction(0)
-            d_value = second_rate
+            if first_rate == second_rate:
+                # Conjugate a nontrivial Jordan block so repeated-rate nodes
+                # are still coupled rather than diagonal scalar matrices.
+                a_value = first_rate - 2
+                b_value = Fraction(4)
+                c_value = Fraction(-1)
+                d_value = first_rate + 2
+            else:
+                # [[2,1],[1,1]] has determinant one. Conjugating the diagonal
+                # rate matrix preserves T, D, and Delta while making both
+                # off-diagonal entries nonzero.
+                a_value = 2 * first_rate - second_rate
+                b_value = 2 * (second_rate - first_rate)
+                c_value = first_rate - second_rate
+                d_value = -first_rate + 2 * second_rate
         else:
             a_value = rng.choice(nonzero_values)
             b_value = rng.choice(nonzero_values)
@@ -483,8 +500,8 @@ class PlanarOdeGenerator(L3SpecGenerator):
         return (
             f"{intro}Consider x' = a*x + b*y + e and y' = c*x + d*y + f with "
             f"(a,b,c,d,e,f) = ({values['a']}, {values['b']}, {values['c']}, "
-            f"{values['d']}, {values['e']}, {values['f']}). The construction "
-            f"mode is {values['mode']}. Let J = [[a,b],[c,d]], and let D = "
+            f"{values['d']}, {values['e']}, {values['f']}). Let J = "
+            "[[a,b],[c,d]], and let D = "
             "det(J), T = trace(J), and Delta = T^2 - 4*D. The fixed_point is "
             "the unique [x,y] with J*[x,y] + [e,f] = [0,0]. Classify using "
             "these exact rules: D < 0 gives saddle; when D > 0, T = 0 gives "

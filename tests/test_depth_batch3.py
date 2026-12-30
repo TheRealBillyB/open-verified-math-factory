@@ -225,6 +225,87 @@ def test_depth_batch3_high_difficulty_structure_capacity(generator_id: str) -> N
 
 def test_depth_batch3_registry_counts() -> None:
     registered = set(generator_ids())
-    assert len(registered) == 260
+    assert len(registered) == 290
     assert set(_all_generator_ids()).issubset(registered)
-    assert len({create_generator(gid).structure_family for gid in registered}) == 126
+    assert len({create_generator(gid).structure_family for gid in registered}) == 141
+
+
+def test_lattice_prompts_do_not_reveal_construction_type() -> None:
+    forbidden = ("n5", "m3", "boolean", "chain")
+    for generator_id in (
+        "msc06_finite_lattice_v1",
+        "msc06_finite_lattice_word_v1",
+    ):
+        generator = create_generator(generator_id)
+        for difficulty in range(1, 11):
+            for index in range(12):
+                problem = generator.generate(
+                    rng_for(derive_seed(117, generator.seed_scope, index)),
+                    difficulty,
+                )
+                lowered = problem.problem.lower()
+                assert all(term not in lowered for term in forbidden)
+
+
+def test_planar_prompts_do_not_reveal_mode_and_nodes_are_coupled() -> None:
+    for generator_id in ("msc34_planar_ode_v1", "msc34_planar_ode_word_v1"):
+        generator = create_generator(generator_id)
+        for difficulty in range(1, 11):
+            for index in range(12):
+                problem = generator.generate(
+                    rng_for(derive_seed(118, generator.seed_scope, index)),
+                    difficulty,
+                )
+                assert "construction mode" not in problem.problem
+                assert "mode is" not in problem.problem
+        for index in range(24):
+            problem = generator.generate(
+                rng_for(derive_seed(119, generator.seed_scope, index)),
+                10,
+            )
+            if problem.problem_spec["inputs"]["mode"] == "node":
+                values = problem.problem_spec["inputs"]
+                assert values["b"] != "0"
+                assert values["c"] != "0"
+
+
+def test_conic_conic_prompt_has_no_instance_specific_degree_spoiler() -> None:
+    for generator_id in (
+        "msc14_curve_intersection_v1",
+        "msc14_curve_intersection_word_v1",
+    ):
+        generator = create_generator(generator_id)
+        checked = 0
+        for index in range(40):
+            problem = generator.generate(
+                rng_for(derive_seed(120, generator.seed_scope, index)),
+                5,
+            )
+            if problem.problem_spec["inputs"]["mode"] != "conic_conic":
+                continue
+            checked += 1
+            assert "exactly two affine" not in problem.problem
+            assert "namely 2" not in problem.problem
+            assert "[0:1:0]" not in problem.problem
+            assert "sum_affine_multiplicities" in problem.problem
+            assert "remaining_degree" in problem.problem
+        assert checked > 0
+
+
+def test_metric_and_polytope_prompts_use_prose_instead_of_raw_json() -> None:
+    for generator_id in (
+        "msc52_lattice_polytope_v1",
+        "msc52_lattice_polytope_word_v1",
+        "msc53_riemannian_metric_v1",
+        "msc53_riemannian_metric_word_v1",
+    ):
+        generator = create_generator(generator_id)
+        for index in range(40):
+            problem = generator.generate(
+                rng_for(derive_seed(121, generator.seed_scope, index)),
+                10,
+            )
+            assert '"mode":' not in problem.problem
+            assert "f_terms" not in problem.problem
+            assert "E_terms" not in problem.problem
+            assert "G_terms" not in problem.problem

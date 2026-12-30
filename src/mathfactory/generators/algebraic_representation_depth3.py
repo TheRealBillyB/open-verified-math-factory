@@ -411,11 +411,10 @@ def _curve_prompt(spec: dict[str, Any], *, word: bool) -> str:
         )
         detail = f"the two parabolas y = {first_polynomial} and y = {second_polynomial}"
         degree_note = (
-            "Each conic has degree 2, so the Bezout degree is 4. Here the two "
-            "parabolas have exactly two affine intersection points counted with "
-            "multiplicity, and the remaining 2 units of intersection "
-            "multiplicity lie at their common point [0:1:0] at infinity. Thus "
-            "remaining_degree is 4 minus the affine multiplicity sum, namely 2."
+            "Each conic has degree 2, so the Bezout degree is 4. "
+            "sum_affine_multiplicities is the sum of the multiplicities of the "
+            "affine intersections, and remaining_degree is bezout_degree minus "
+            "that sum."
         )
     else:
         detail = (

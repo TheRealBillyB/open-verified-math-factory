@@ -17,6 +17,8 @@ def step_text(operation: str, **values: Any) -> str:
 
 
 def _normalize(value: object) -> object:
+    if value is None:
+        return ("null",)
     if isinstance(value, bool):
         return ("bool", value)
     if isinstance(value, int):

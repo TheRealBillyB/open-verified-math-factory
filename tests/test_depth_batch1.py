@@ -236,9 +236,9 @@ def test_depth_batch1_high_difficulty_structure_capacity(generator_id: str) -> N
 
 def test_depth_batch1_registry_counts() -> None:
     registered = set(generator_ids())
-    assert len(registered) == 260
+    assert len(registered) == 290
     assert set(_all_generator_ids()).issubset(registered)
-    assert len({create_generator(gid).structure_family for gid in registered}) == 126
+    assert len({create_generator(gid).structure_family for gid in registered}) == 141
 
 
 def _derive(verifier_id: str, spec: dict[str, object]) -> tuple[object, tuple[str, ...]]:

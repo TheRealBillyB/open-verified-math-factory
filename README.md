@@ -3,7 +3,7 @@
 Code and deterministic verification tooling for generating a clean, diverse,
 machine-verified synthetic mathematics dataset.
 
-**Status:** Wave 1 complete; Wave 2 Batches 1–3 reviewed; Wave 2 Batch 4 and Depth Batches 1–3 implemented and pending external review.
+**Status:** Wave 1 complete; Wave 2 Batches 1–3 reviewed; Wave 2 Batch 4 and Depth Batches 1–4 implemented and pending external review.
 
 ## Documentation
 
@@ -25,6 +25,7 @@ machine-verified synthetic mathematics dataset.
 - [Depth Batch 1](docs/DEPTH_BATCH1.md)
 - [Depth Batch 2](docs/DEPTH_BATCH2.md)
 - [Depth Batch 3](docs/DEPTH_BATCH3.md)
+- [Depth Batch 4](docs/DEPTH_BATCH4.md)
 - [Persistent dedup recommendation](docs/PERSISTENT_DEDUP.md)
 - [Licensing options and decision register](docs/LICENSING.md)
 - [1M dedup benchmark result](benchmarks/results/dedup_1m.json)

@@ -73,6 +73,47 @@ def _ehrhart_count(twice_area: int, boundary: int, dilation: int) -> int:
     return (dilation * dilation * twice_area + dilation * boundary + 2) // 2
 
 
+def _polynomial_text(terms: list[list[object]]) -> str:
+    rendered: list[str] = []
+    for raw_coefficient, raw_powers in terms:
+        coefficient = Fraction(raw_coefficient)
+        if coefficient == 0:
+            continue
+        x_power, y_power = (int(value) for value in raw_powers)
+        factors = []
+        if x_power:
+            factors.append("x" if x_power == 1 else f"x^{x_power}")
+        if y_power:
+            factors.append("y" if y_power == 1 else f"y^{y_power}")
+        monomial = "*".join(factors) or "1"
+        if monomial == "1":
+            rendered.append(fraction_text(coefficient))
+        elif coefficient == 1:
+            rendered.append(monomial)
+        elif coefficient == -1:
+            rendered.append(f"-{monomial}")
+        else:
+            rendered.append(f"{fraction_text(coefficient)}*{monomial}")
+    if not rendered:
+        return "0"
+    result = rendered[0]
+    for term in rendered[1:]:
+        if term.startswith("-"):
+            result += f" - {term[1:]}"
+        else:
+            result += f" + {term}"
+    return result
+
+
+def _metric_description(values: dict[str, Any]) -> str:
+    if values["mode"] == "warped":
+        return f"f(x,y) = {_polynomial_text(values['f_terms'])}, E(x,y) = 1, and G(x,y) = f(x,y)^2"
+    return (
+        f"E(x,y) = {_polynomial_text(values['E_terms'])} and "
+        f"G(x,y) = {_polynomial_text(values['G_terms'])}"
+    )
+
+
 def _multiply_terms(
     first: list[list[object]],
     second: list[list[object]],
@@ -310,21 +351,28 @@ class LatticePolytopeGenerator(L3SpecGenerator):
         structure_key = f"lattice_polytope:{json_answer(inputs)}"
         return spec, json_answer(answer), steps, structure_key
 
+    @staticmethod
+    def _lattice_description(values: dict[str, Any]) -> str:
+        if values["mode"] == "rectangle":
+            width = values["width"]
+            height = values["height"]
+            return (
+                f"the rectangle with vertices (0,0), ({width},0), "
+                f"({width},{height}), and (0,{height})"
+            )
+        if values["mode"] == "right_triangle":
+            base = values["base"]
+            height = values["height"]
+            return f"the right triangle with vertices (0,0), ({base},0), and (0,{height})"
+        points = ", ".join(f"({x},{y})" for x, y in values["points"])
+        return f"the convex hull of the lattice points {points}"
+
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
-        if values["mode"] == "rectangle":
-            description = f"the rectangle [0,{values['width']}] x [0,{values['height']}]"
-        elif values["mode"] == "right_triangle":
-            description = (
-                "the right triangle with vertices (0,0), "
-                f"({values['base']},0), (0,{values['height']})"
-            )
-        else:
-            description = f"the convex hull of the lattice points {values['points']}"
         return (
-            f"Consider {description}. Compute its vertices in counterclockwise "
-            "order without repeating the first vertex, twice_area (the absolute "
-            "shoelace numerator, so twice_area = 2*Area), "
+            f"Consider {self._lattice_description(values)}. Compute its vertices "
+            "in counterclockwise order without repeating the first vertex, "
+            "twice_area (the absolute shoelace numerator, so twice_area = 2*Area), "
             "boundary_lattice_count B = sum gcd(|dx|,|dy|) over edges, "
             "interior_lattice_count I via Pick's theorem A = I + B/2 - 1, and "
             "Ehrhart counts L(tP)=t^2*A+t*B/2+1 for t=1,2,3. Return a JSON "
@@ -342,10 +390,10 @@ class LatticePolytopeWordProblemGenerator(LatticePolytopeGenerator):
         values = spec["inputs"]
         return (
             "A lattice polygon is described by "
-            f"{json_answer(values)}. Find its counterclockwise vertices, "
-            "twice_area, boundary lattice count B, interior lattice count I "
-            "using Pick's theorem, and Ehrhart counts for dilations t=1,2,3. "
-            "Return JSON with keys vertices, twice_area, "
+            f"{self._lattice_description(values)}. Find its counterclockwise "
+            "vertices, twice_area, boundary lattice count B, interior lattice "
+            "count I using Pick's theorem, and Ehrhart counts for dilations "
+            "t=1,2,3. Return JSON with keys vertices, twice_area, "
             "boundary_lattice_count, interior_lattice_count, pick_holds, and "
             "ehrhart_counts."
         )
@@ -467,12 +515,11 @@ class RiemannianMetricGenerator(L3SpecGenerator):
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
         return (
-            "On R^2 with coordinates (x,y), consider the diagonal metric "
-            f"g = diag(E,G) described by {json_answer(values)}. If mode='warped', "
-            "E=1 and G=f^2 with the supplied f_terms; otherwise E_terms and "
-            "G_terms are [coefficient,[x_power,y_power]] polynomial terms. "
-            f"Evaluate at the point {values['point']}. Compute the metric, its "
-            "inverse, and the Christoffel symbols using Gamma^x_xx=E_x/(2E), "
+            "On R^2 with coordinates (x,y), let "
+            f"{_metric_description(values)}. At the point "
+            f"({values['point'][0]},{values['point'][1]}), consider the "
+            "diagonal metric g = diag(E,G). Compute the metric, its inverse, "
+            "and the Christoffel symbols using Gamma^x_xx=E_x/(2E), "
             "Gamma^x_xy=E_y/(2E), Gamma^x_yy=-G_x/(2E), "
             "Gamma^y_xx=-E_y/(2G), Gamma^y_xy=G_x/(2G), and "
             "Gamma^y_yy=G_y/(2G). Return a JSON object with keys metric, "
@@ -489,14 +536,13 @@ class RiemannianMetricWordProblemGenerator(RiemannianMetricGenerator):
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
         return (
-            "A two-dimensional warped/diagonal metric is described by "
-            f"{json_answer(values)}. At the given point compute g=diag(E,G), its "
-            "inverse, and both Christoffel matrices. If mode='warped', E=1 and "
-            "G=f^2; otherwise E_terms and G_terms are polynomial terms "
-            "[coefficient,[x_power,y_power]]. Use Gamma^x_xx=E_x/(2E), "
-            "Gamma^x_xy=E_y/(2E), Gamma^x_yy=-G_x/(2E), "
-            "Gamma^y_xx=-E_y/(2G), Gamma^y_xy=G_x/(2G), and "
-            "Gamma^y_yy=G_y/(2G). Return JSON with keys metric, "
-            "inverse_metric, christoffel_first, christoffel_second, and "
-            "evaluation_point."
+            "A two-dimensional surface has a diagonal metric g=diag(E,G), "
+            f"where {_metric_description(values)}. At the point "
+            f"({values['point'][0]},{values['point'][1]}), compute the metric, "
+            "its inverse, and both Christoffel matrices using "
+            "Gamma^x_xx=E_x/(2E), Gamma^x_xy=E_y/(2E), "
+            "Gamma^x_yy=-G_x/(2E), Gamma^y_xx=-E_y/(2G), "
+            "Gamma^y_xy=G_x/(2G), and Gamma^y_yy=G_y/(2G). Return JSON with "
+            "keys metric, inverse_metric, christoffel_first, "
+            "christoffel_second, and evaluation_point."
         )
