@@ -532,12 +532,15 @@ def _draw_graph(
     *,
     directed: bool = False,
     highlighted: set[int] | None = None,
+    node_rings: Mapping[int, str] | None = None,
     labels: Mapping[int, str] | None = None,
     edge_labels: bool = True,
 ) -> None:
     positions = _graph_positions(len(vertices))
     highlighted = highlighted or set()
+    node_rings = node_rings or {}
     labels = labels or {}
+    edge_pairs = {(u, v) for u, v, _ in edges}
     placer = _LabelPlacer()
     for center in positions:
         placer.reserve(center[0], center[1], 52, 52)
@@ -547,6 +550,20 @@ def _draw_graph(
         dx = end[0] - start[0]
         dy = end[1] - start[1]
         length = math.hypot(dx, dy) or 1.0
+        label_side = 0
+        normal = (0.0, 0.0)
+        if directed and u != v and (v, u) in edge_pairs:
+            low, high = sorted((u, v))
+            base_start = positions[low]
+            base_end = positions[high]
+            base_dx = base_end[0] - base_start[0]
+            base_dy = base_end[1] - base_start[1]
+            base_length = math.hypot(base_dx, base_dy) or 1.0
+            normal = (-base_dy / base_length, base_dx / base_length)
+            label_side = 1 if u == low else -1
+            offset = 8.0 * label_side
+            start = (start[0] + normal[0] * offset, start[1] + normal[1] * offset)
+            end = (end[0] + normal[0] * offset, end[1] + normal[1] * offset)
         # Stop lines at node boundaries.
         trimmed_start = (start[0] + dx / length * 20, start[1] + dy / length * 20)
         trimmed_end = (end[0] - dx / length * 20, end[1] - dy / length * 20)
@@ -556,6 +573,11 @@ def _draw_graph(
             _line(elements, trimmed_start, trimmed_end, color=_MUTED, width=1.3)
         if edge_labels and weight is not None:
             mid = ((start[0] + end[0]) / 2, (start[1] + end[1]) / 2)
+            if label_side:
+                mid = (
+                    mid[0] + normal[0] * 10 * label_side,
+                    mid[1] + normal[1] * 10 * label_side,
+                )
             lx, ly = placer.place(mid[0], mid[1], _text(weight), size=11)
             _label(
                 elements,
@@ -568,8 +590,11 @@ def _draw_graph(
     for index, vertex in enumerate(vertices):
         center = positions[index]
         _circle(elements, center, 19, stroke=_BLUE, fill="#eff6ff", width=2)
-        if index in highlighted:
-            _circle(elements, center, 23, stroke=_AMBER, fill="none", width=2)
+        ring_color = node_rings.get(index)
+        if ring_color is None and index in highlighted:
+            ring_color = _AMBER
+        if ring_color is not None:
+            _circle(elements, center, 23, stroke=ring_color, fill="none", width=2)
         _label(
             elements,
             (center[0], center[1] + 4),
@@ -901,7 +926,7 @@ def _render_network_flow(spec: Mapping[str, Any]) -> list[tuple[Any, ...]]:
         list(range(count)),
         edges,
         directed=True,
-        highlighted={source, sink},
+        node_rings={source: _GREEN, sink: _RED},
     )
     _label(elements, (30, 30), f"source = {source}, sink = {sink}", color=_MUTED, size=13)
     return elements
@@ -1200,17 +1225,39 @@ def _render_linear_program(spec: Mapping[str, Any]) -> list[tuple[Any, ...]]:
     )
     elements: list[tuple[Any, ...]] = []
     _axes(elements, viewport)
+    line_start = viewport.point(x_intercept, 0)
+    line_end = viewport.point(0, y_intercept)
     _line(
         elements,
-        viewport.point(x_intercept, 0),
-        viewport.point(0, y_intercept),
+        line_start,
+        line_end,
         color=_RED,
         width=2.4,
     )
+    dx = line_end[0] - line_start[0]
+    dy = line_end[1] - line_start[1]
+    line_length = math.hypot(dx, dy) or 1.0
+    normal_x, normal_y = -dy / line_length, dx / line_length
+    if normal_y > 0:
+        normal_x, normal_y = -normal_x, -normal_y
+    label_x = (line_start[0] + line_end[0]) / 2 + normal_x * 25
+    label_y = (line_start[1] + line_end[1]) / 2 + normal_y * 25
+    equation = f"{a}x + {b}y = {c}"
+    pill_width = len(equation) * 13 * 0.62 + 16
+    _rect(
+        elements,
+        label_x - pill_width / 2,
+        label_y - 13,
+        pill_width,
+        22,
+        stroke=_BACKGROUND,
+        fill=_BACKGROUND,
+        line_width=0,
+    )
     _label(
         elements,
-        (viewport.x(x_intercept * 0.55), viewport.y(y_intercept * 0.55) - 12),
-        f"{a}x + {b}y = {c}",
+        (label_x, label_y),
+        equation,
         color=_RED,
         size=13,
         anchor="middle",

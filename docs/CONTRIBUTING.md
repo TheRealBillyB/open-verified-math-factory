@@ -40,5 +40,6 @@ the issue, but the final regression test and verification must be deterministic.
 
 ## Licensing
 
-No project license has been selected. See [LICENSING.md](LICENSING.md). Do not add
-a license header or license text that implies a choice on behalf of the project.
+The project code is Apache-2.0; datasets and documentation are CC-BY-4.0.
+See [LICENSING.md](LICENSING.md). Preserve the license files and attribution
+when redistributing.

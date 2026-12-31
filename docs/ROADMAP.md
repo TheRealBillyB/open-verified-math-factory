@@ -229,5 +229,5 @@ To maximize both SFT and RLVR value while staying clean, balanced, and within fr
 
 - **Version control:** The project currently uses a local Git repository on `main`. Generated datasets, local databases, model weights, caches, and secrets are excluded from Git.
 - **GitHub Actions:** Deferred until the project is ready to publish on GitHub. A public repository can use standard GitHub-hosted runners without consuming private-repository minutes; confirm current GitHub terms when enabling CI. Until then, run the same tests locally.
-- **Licensing direction:** Dual-license the code under `MIT OR Apache-2.0`. Select and document a separate license for the generated dataset before publication.
+- **Licensing direction:** Code is Apache-2.0 and datasets/documentation are CC-BY-4.0, Copyright 2026 TheRealBillyB. See [LICENSING.md](LICENSING.md).
 - **Model-assisted audits:** External models may review verifier behavior and suggest fixes, but every confirmed bug must become a deterministic regression test. Model-audit output is not included as Tier 1 dataset content or used as training data by default.

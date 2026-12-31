@@ -1,78 +1,88 @@
-# Licensing Options and Decision Register
+# Licensing and Attribution
 
-**Status:** No license has been selected. This repository is local and marked
-`Private :: Do Not Upload`. Until a license is added, default copyright rules
-apply; do not assume that others have permission to copy, modify, or redistribute
-the code or generated data.
+**Status:** Licenses adopted for the 1.0.0 release.
 
-This document keeps the decision open. It is general project information, not
-legal advice.
+- **Code:** Apache License 2.0 (`Apache-2.0`), Copyright 2026
+  **TheRealBillyB**. See [LICENSE](../LICENSE).
+- **Datasets, generated data, documentation, and dataset cards:** Creative
+  Commons Attribution 4.0 International (`CC-BY-4.0`), Copyright 2026
+  **TheRealBillyB**. See [LICENSE-DATA](../LICENSE-DATA).
+- **Notices:** [NOTICE](../NOTICE) records the copyright and license split.
 
-## Code License Candidates
+This document is project information, not legal advice.
 
-| Candidate | Main characteristics | Practical trade-off |
-|---|---|---|
-| `MIT` | Short, permissive, attribution/license notice | Minimal conditions; no express patent grant |
-| `Apache-2.0` | Permissive, express patent grant, notice requirements | More text and compliance requirements than MIT |
-| `MIT OR Apache-2.0` | Recipient chooses either license | Common Rust-style dual license; maximizes compatibility |
-| `BSD-2-Clause` / `BSD-3-Clause` | Permissive; 3-clause adds non-endorsement | Similar simplicity to MIT with different conditions |
-| `ISC` / `0BSD` | Very permissive, minimal conditions | Less common in some ecosystems; different notice text |
-| `Unlicense` | Public-domain dedication with fallback permission | May not be recognized identically in every jurisdiction |
-| `MPL-2.0` | File-level weak copyleft | Modified MPL-covered files must remain available under MPL |
-| `EPL-2.0` / `EUPL-1.2` | Weak-to-moderate copyleft with patent terms | More compatibility and distribution obligations than permissive licenses |
-| `LGPL-3.0-or-later` | Library-oriented weak copyleft | More obligations around relinking and corresponding source |
-| `GPL-3.0-or-later` | Strong copyleft for distributed derivatives | Derivative distributions generally must use the same freedoms |
-| `AGPL-3.0-or-later` | Network-use copyleft | Network deployment can trigger source-sharing obligations |
+## Code License
 
-The current architectural preference is `MIT OR Apache-2.0`, but it is **not
-yet adopted**. Selecting it later requires adding the canonical license texts,
-a README notice, package metadata, and any desired per-file notices.
+The `mathfactory` and `mathfactory_rlvr` packages, tests, build
+configuration, and supporting source code are licensed under the Apache
+License, Version 2.0. The canonical license text is included in
+[LICENSE](../LICENSE). The license includes an express patent grant and
+requires preservation of copyright and NOTICE attribution when
+redistributing the software.
 
-## Dataset and Database License Candidates
+## Dataset and Documentation License
 
-| Candidate | Attribution? | Share-alike? | Notes |
-|---|---:|---:|---|
-| `CC0-1.0` | No | No | Public-domain dedication with fallback permissions; minimal friction |
-| `CC-BY-4.0` | Yes | No | Common attribution license for creative and educational content |
-| `CC-BY-SA-4.0` | Yes | Yes | Adaptations must remain under the same license |
-| `ODC-BY-1.0` | Yes | No | Attribution license designed for databases |
-| `ODbL-1.0` | Yes | Yes | Database-focused copyleft license |
-| `PDDL-1.0` | No | No | Public-domain dedication designed for data/databases |
-| `CDLA-Permissive-2.0` | Yes | No | Linux Foundation license designed for data |
+Generated datasets, exported Parquet/JSON/CSV artifacts, dataset cards,
+rendered diagrams, documentation, and other non-code content are licensed
+under CC BY 4.0. Reusers must provide appropriate credit to
+**TheRealBillyB**, link to the license, and indicate whether changes were
+made.
 
-A dataset license and a code license can be selected independently. Mathematical
-facts themselves may be treated differently from creative expression or database
-rights across jurisdictions, so obtain qualified advice if that distinction is
-important to the release.
+Suggested attribution:
 
-## Documentation License Candidates
+> TheRealBillyB (2026), Open Verified Math Dataset. Licensed under CC BY 4.0.
 
-- `CC0-1.0` for minimal restrictions.
-- `CC-BY-4.0` for attribution.
-- The same license as the code if the project prefers a single license.
+The full legalcode is referenced from [LICENSE-DATA](../LICENSE-DATA) and is
+available at <https://creativecommons.org/licenses/by/4.0/legalcode>.
 
-## Third-Party Components
+## Generated Release Cards
 
-Direct runtime dependencies currently declared by the project:
+`mathfactory audit-release` writes `license: cc-by-4.0` into the generated
+`dataset_card.yaml` and Hugging Face `README.md` YAML frontmatter. The card
+also includes an attribution/citation section crediting TheRealBillyB and
+notes that the `mathfactory` / `mathfactory_rlvr` code is Apache-2.0.
 
-| Component | Declared upstream license |
-|---|---|
-| SymPy | BSD-3-Clause |
-| Z3 solver / `z3-solver` | MIT |
-| Apache Arrow / PyArrow | Apache-2.0 |
+## Third-Party License Inventory
 
-Development-only tools include pytest (MIT) and Ruff (MIT). Transitive
-dependencies and their notices must be inventoried again before a binary or
-source distribution is published.
+The following inventory reflects the package versions locked in `uv.lock` for
+the 1.0.0 release. Lockfile versions are authoritative; regenerate this table
+when dependencies change.
 
-## Decision Checklist
+### Runtime
 
-Before publication:
+| Component | Locked version | License |
+|---|---:|---|
+| Pillow | 13.0.0 | MIT-CMU |
+| PyArrow / Apache Arrow | 27.0.0 | Apache-2.0 |
+| SymPy | 1.14.0 | BSD-3-Clause |
+| mpmath | 1.3.0 | BSD-3-Clause |
+| z3-solver | 5.5.0.0 | MIT |
 
-1. Select a code license and add its canonical text.
-2. Select a dataset/database license and record it in the dataset card.
-3. Decide whether documentation uses the code license or a separate license.
-4. Add copyright holder naming and any required notices.
-5. Generate a complete third-party license inventory from the locked environment.
-6. Confirm that model-assisted audit workflows and any Tier 2 provenance records
-   comply with the relevant providers' terms.
+### Development and transitive
+
+| Component | Locked version | License |
+|---|---:|---|
+| colorama | 0.4.6 | BSD-3-Clause |
+| coverage | 7.18.1 | Apache-2.0 |
+| iniconfig | 2.3.1 | MIT |
+| packaging | 26.4 | Apache-2.0 OR BSD-2-Clause |
+| pluggy | 1.7.0 | MIT |
+| Pygments | 2.21.1 | BSD-2-Clause |
+| pytest | 9.2.0 | MIT |
+| pytest-cov | 7.1.0 | MIT |
+| Ruff | 0.17.8 | MIT |
+
+Pillow is used for deterministic PNG rendering and is distributed under the
+MIT-CMU license. The upstream license texts and notices remain with their
+respective projects and installed distributions.
+
+## Attribution Checklist for Redistribution
+
+1. Retain [LICENSE](../LICENSE), [LICENSE-DATA](../LICENSE-DATA), and
+   [NOTICE](../NOTICE) in source distributions.
+2. Credit **TheRealBillyB (2026)** for the code and/or dataset as
+   applicable.
+3. State that code is Apache-2.0 and datasets/documentation are CC BY 4.0.
+4. Indicate any modifications made to the licensed material.
+5. Preserve third-party license notices when redistributing bundled
+   dependencies.

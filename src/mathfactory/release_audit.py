@@ -105,6 +105,14 @@ def _stratified_sample_indices(
     return {family: indices for family, indices in selected.items() if indices}
 
 
+def _yaml_scalar(value: Any) -> str:
+    if isinstance(value, str):
+        if value and all(character.isalnum() or character in "-._/" for character in value):
+            return value
+        return json.dumps(value, ensure_ascii=False)
+    return json.dumps(value, ensure_ascii=False)
+
+
 def _yaml(value: Any, *, level: int = 0) -> list[str]:
     indent = "  " * level
     if isinstance(value, dict):
@@ -114,7 +122,7 @@ def _yaml(value: Any, *, level: int = 0) -> list[str]:
                 lines.append(f"{indent}{key}:")
                 lines.extend(_yaml(item, level=level + 1))
             else:
-                lines.append(f"{indent}{key}: {json.dumps(item, ensure_ascii=False)}")
+                lines.append(f"{indent}{key}: {_yaml_scalar(item)}")
         return lines
     if isinstance(value, (list, tuple)):
         lines = []
@@ -123,9 +131,9 @@ def _yaml(value: Any, *, level: int = 0) -> list[str]:
                 lines.append(f"{indent}-")
                 lines.extend(_yaml(item, level=level + 1))
             else:
-                lines.append(f"{indent}- {json.dumps(item, ensure_ascii=False)}")
+                lines.append(f"{indent}- {_yaml_scalar(item)}")
         return lines
-    return [f"{indent}{json.dumps(value, ensure_ascii=False)}"]
+    return [f"{indent}{_yaml_scalar(value)}"]
 
 
 def _write_dataset_card(
@@ -137,6 +145,7 @@ def _write_dataset_card(
     diagram_rows: int,
 ) -> tuple[Path, Path]:
     metadata = {
+        "license": "cc-by-4.0",
         "configs": [
             {
                 "config_name": preset,
@@ -169,7 +178,15 @@ def _write_dataset_card(
         + f"# {preset}\n\n"
         + "Deterministically generated and independently verified mathematics rows. "
         + "Multimodal rows embed native Hugging Face Image-compatible PNG structs "
-        + "and deterministic SVG.\n"
+        + "and deterministic SVG.\n\n"
+        + "## Attribution and Citation\n\n"
+        + "Dataset and documentation Copyright 2026 TheRealBillyB, licensed under "
+        + "[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).\n\n"
+        + "The `mathfactory` and `mathfactory_rlvr` code is Copyright 2026 "
+        + "TheRealBillyB and licensed under "
+        + "[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0).\n\n"
+        + "If you use this dataset, cite: TheRealBillyB (2026), Open Verified "
+        + "Math Dataset, CC BY 4.0.\n"
     )
     readme_path = dataset_dir / "README.md"
     readme_path.write_text(readme, encoding="utf-8")
@@ -355,6 +372,8 @@ def audit_release(
         "created_at": utc_timestamp(),
         "preset": root.name,
         "schema_version": SCHEMA_VERSION,
+        "license": "cc-by-4.0",
+        "code_license": "Apache-2.0",
         "rows": total_rows,
         "files": [path.as_posix() for path in files],
         "file_count": len(files),

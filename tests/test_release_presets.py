@@ -78,8 +78,14 @@ def test_preset_text_dry_run_and_release_audit(tmp_path: Path) -> None:
     assert (run.data_dir / "release_manifest.json").exists()
     assert (run.data_dir / "dataset_card.yaml").exists()
     readme = (run.data_dir / "README.md").read_text(encoding="utf-8")
-    assert readme.startswith("---\nconfigs:")
+    assert readme.startswith("---\nlicense: cc-by-4.0")
     assert "by_verification_level" in readme
+    assert "license: cc-by-4.0" in readme
+    assert "TheRealBillyB" in readme
+    assert "Apache-2.0" in readme
+    assert "CC BY 4.0" in readme
+    card_yaml = (run.data_dir / "dataset_card.yaml").read_text(encoding="utf-8")
+    assert "license: cc-by-4.0" in card_yaml
 
 
 def test_multimodal_preset_embeds_native_image_struct(tmp_path: Path) -> None:

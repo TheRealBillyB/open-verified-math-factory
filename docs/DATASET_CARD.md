@@ -1,8 +1,9 @@
 # Open Verified Math Dataset — Dataset Card Draft
 
-> **Status:** Draft for an unreleased dataset. No dataset has been published,
-> no release-quality statistics have been published, and no dataset license has
-> been selected. Replace every placeholder before release.
+> **Status:** Draft for an unreleased dataset. No dataset has been published
+> and no release-quality statistics have been published. The dataset license is
+> CC-BY-4.0 and the code license is Apache-2.0. Replace every placeholder before
+> release.
 
 ## Dataset Summary
 
@@ -100,8 +101,10 @@ Before release, publish measured results for:
 
 ## Licensing
 
-**License pending.** See `docs/LICENSING.md` for code and dataset candidates.
-Third-party dependency licenses are separate from the project license choice.
+The dataset is licensed under CC-BY-4.0 and the `mathfactory` code is licensed
+under Apache-2.0, Copyright 2026 TheRealBillyB. See
+[LICENSING.md](LICENSING.md) for the license references and third-party
+notices.
 
 ## Intended Uses and Limitations
 

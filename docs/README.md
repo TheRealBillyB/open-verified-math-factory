@@ -45,10 +45,10 @@ The pipeline is explicitly designed to run cheaply on a single consumer workstat
 - **[MULTIMODAL_AND_PACKAGING.md](MULTIMODAL_AND_PACKAGING.md)** — Deterministic SVG/Pillow textbook diagrams, schema 2.1.0 native Hugging Face Image columns, resumable release presets, and the release auditor.
 - **[PHASE0_STATUS.md](PHASE0_STATUS.md)** — Implemented baseline, verification results, and limitations to resolve before scale.
 - **[DEVELOPMENT.md](DEVELOPMENT.md)** — Local setup, commands, quality gates, and generated-file policy.
-- **[DATASET_CARD.md](DATASET_CARD.md)** — Draft publication documentation; statistics and license remain pending.
+- **[DATASET_CARD.md](DATASET_CARD.md)** — Draft publication documentation; statistics remain pending, with CC-BY-4.0 adopted for the dataset.
 - **[FRAMING_AND_VERIFICATION.md](FRAMING_AND_VERIFICATION.md)** — Proposed spec-first contract for multiple framings and Tier 2 rewrites.
 - **[PERSISTENT_DEDUP.md](PERSISTENT_DEDUP.md)** — Recommended SQLite-backed dedup design and benchmark gate before Wave 1.
-- **[LICENSING.md](LICENSING.md)** — Open code/data/documentation license decision register.
+- **[LICENSING.md](LICENSING.md)** — Adopted Apache-2.0 code and CC-BY-4.0 data/documentation licenses, plus the third-party inventory.
 
 ## 5. Quick Handoff Note for AI Coding Partners
 If you are implementing this project:

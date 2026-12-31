@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 import random
 import time
 from pathlib import Path
@@ -17,6 +18,7 @@ from mathfactory import (
     supported_diagram_task_types,
     supports_diagram,
 )
+from mathfactory.diagrams import _scene_for
 from mathfactory.diagrams import (
     render_diagram_png as module_png,
 )
@@ -155,6 +157,65 @@ def test_anti_spoiler_schematics_omit_answers() -> None:
     )
     channel_svg = render_diagram_svg(channel.problem_spec).lower()
     assert "profile" not in channel_svg
+
+
+def test_network_flow_reciprocal_edges_are_split_and_colored() -> None:
+    spec = {
+        "task_type": "network_flow",
+        "inputs": {
+            "n": 2,
+            "source": 0,
+            "sink": 1,
+            "edges": [[0, 1, 14], [1, 0, 4]],
+        },
+    }
+    scene = _scene_for(spec)
+    edge_lines = [element for element in scene if element[0] == "line"]
+    assert len(edge_lines) == 2
+    first = edge_lines[0][1]
+    second = edge_lines[1][1]
+    assert round(first[0], 3) != round(second[0], 3)
+    assert min(first[0], second[0]) < 360 < max(first[0], second[0])
+    capacities = [
+        element for element in scene if element[0] == "text" and element[1][2] in {"14", "4"}
+    ]
+    assert len(capacities) == 2
+    assert {element[1][2] for element in capacities} == {"14", "4"}
+    assert len({round(element[1][0], 3) for element in capacities}) == 2
+    ring_colors = {
+        element[2]["stroke"] for element in scene if element[0] == "circle" and element[1][2] == 23
+    }
+    assert ring_colors == {"#059669", "#dc2626"}
+
+
+def test_linear_program_label_is_offset_with_white_halo() -> None:
+    spec = {
+        "task_type": "linear_program_triangle",
+        "inputs": {"a": 1, "b": 1, "c": 10, "p": 3, "q": 2},
+    }
+    scene = _scene_for(spec)
+    label = next(
+        element for element in scene if element[0] == "text" and element[1][2] == "1x + 1y = 10"
+    )
+    red_line = next(
+        element
+        for element in scene
+        if element[0] == "line" and element[2].get("color") == "#dc2626"
+    )
+    x0, y0, x1, y1 = red_line[1]
+    lx, ly = label[1][:2]
+    distance = abs((x1 - x0) * (y0 - ly) - (x0 - lx) * (y1 - y0))
+    distance /= math.sqrt((x1 - x0) ** 2 + (y1 - y0) ** 2)
+    assert distance > 15
+    halos = [
+        element
+        for element in scene
+        if element[0] == "rect"
+        and element[2].get("fill") == "#ffffff"
+        and element[1][0] <= lx <= element[1][0] + element[1][2]
+        and element[1][1] <= ly <= element[1][1] + element[1][3]
+    ]
+    assert halos
 
 
 def test_renderer_source_has_no_eval_or_sympify() -> None:

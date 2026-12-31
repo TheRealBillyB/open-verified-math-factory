@@ -63,6 +63,8 @@ correctness.
 
 ## License
 
-**License selection is pending.** Code and dataset license candidates are kept
-open in [docs/LICENSING.md](docs/LICENSING.md). Do not redistribute the project
-until the applicable licenses and notices have been selected.
+- **Code:** [Apache License 2.0](LICENSE), Copyright 2026 TheRealBillyB.
+- **Datasets and documentation:** [Creative Commons Attribution 4.0
+  International](LICENSE-DATA), Copyright 2026 TheRealBillyB.
+- **Notices:** see [NOTICE](NOTICE) and the third-party inventory in
+  [docs/LICENSING.md](docs/LICENSING.md).

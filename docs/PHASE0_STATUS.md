@@ -62,13 +62,14 @@ packaging implemented and pending external review.
   equivalence tests, and 1,000-case self-tests for every registered generator.
   `mathfactory generate` runs the preflight self-test by default;
   `--skip-selftest` is an explicit development escape hatch.
-- Draft dataset card and an open license decision register.
+- Draft dataset card and adopted licensing notices (Apache-2.0 code and
+  CC-BY-4.0 data/documentation, Copyright 2026 TheRealBillyB).
 
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 4757 tests pass, including the global 350/350 L3 and L2-fallback
-  regression plus diagram, preset, and release-audit coverage.
+- pytest: 4761 tests pass, including the global 350/350 L3 and L2-fallback
+  regression plus diagram, preset, release-audit, and licensing coverage.
 - `run_selftest(..., samples=1000, master_seed=42)`: all 47 final-batch L3
   variants and both Legendre-expansion variants pass generated-answer,
   mutant-answer, corrupted-step, and extra-step checks (49,000 samples), as do
@@ -110,7 +111,9 @@ packaging implemented and pending external review.
 7. **Structural canonicalization is pilot-specific in practice.** Each new
    generator needs structural-key review to avoid both false merges and missed
    duplicates.
-8. **No license has been selected and no dataset has been published.**
+8. **No dataset has been published.** Code is licensed Apache-2.0 and
+   datasets/documentation are CC-BY-4.0, Copyright 2026 TheRealBillyB; no
+   dataset release has been published yet.
 
 ## L3 Upgrade Batch 1
 
