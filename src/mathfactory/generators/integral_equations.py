@@ -6,6 +6,7 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, join_signed_terms, polynomial_text
 
 
@@ -22,6 +23,40 @@ def _kernel_text(coefficient: int, power: int) -> str:
     if coefficient == -1:
         return f"-{body}"
     return f"{coefficient}*{body}"
+
+
+def _fredholm_solution_steps(
+    moments: list[sp.Expr],
+    matrix: sp.Matrix,
+    rhs: sp.Matrix,
+    correction: list[sp.Expr],
+    solution: sp.Expr,
+) -> tuple[str, ...]:
+    return (
+        step_text(
+            "forcing_moment_integrals",
+            formula="m_j = integral_0^1 t**j*f(t) dt",
+            moments=[sp.sstr(value) for value in moments],
+        ),
+        step_text(
+            "separable_moment_system",
+            equation="c = m + scale*K*c",
+            matrix=[
+                [sp.sstr(matrix[row, column]) for column in range(matrix.cols)]
+                for row in range(matrix.rows)
+            ],
+            rhs=[sp.sstr(rhs[row]) for row in range(rhs.rows)],
+        ),
+        step_text(
+            "moment_solution",
+            moments=[sp.sstr(value) for value in correction],
+        ),
+        step_text(
+            "reconstruct_solution",
+            polynomial_correction=[sp.sstr(value) for value in correction],
+            value=sp.sstr(solution),
+        ),
+    )
 
 
 @register_generator
@@ -88,7 +123,15 @@ class FredholmSeparableGenerator(L2SpecGenerator):
             structure_key = (
                 f"fredholm_separable:kernel={tuple(kernel)}:forcing={tuple(forcing)}:scale={scale}"
             )
-            return spec, sp.sstr(solution), (), structure_key
+            answer = sp.sstr(solution)
+            steps = _fredholm_solution_steps(
+                moments,
+                matrix,
+                rhs,
+                correction,
+                solution,
+            )
+            return spec, answer, steps, structure_key
         raise RuntimeError("unable to generate a nonsingular Fredholm system")
 
     def _render(self, spec: dict[str, Any]) -> str:

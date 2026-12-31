@@ -3,9 +3,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_exact_int
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -38,7 +38,6 @@ class ConvexHullAreaVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         points = self._parse_spec(spec)
         candidate = parse_exact_int(candidate_answer)
         hull = _convex_hull(points)
@@ -53,12 +52,20 @@ class ConvexHullAreaVerifier(SpecVerifierBase):
         )
         if candidate != twice_area:
             raise CandidateParseError("candidate does not match the convex hull area")
+        expected_steps = (
+            step_text(
+                "hull_vertices",
+                value=[list(vertex) for vertex in hull],
+            ),
+            step_text("shoelace_area", twice_area=twice_area),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("hull_constructed", "shoelace_area_verified"),
+            verification_level=level,
+            checks=("hull_constructed", "shoelace_area_verified", *step_checks),
         )
 
     @staticmethod

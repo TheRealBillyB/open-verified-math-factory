@@ -1,9 +1,9 @@
 # Phase 0 Status
 
-**Date:** 2026-12-30
-**Status:** Phase 0 and Wave 1 complete; Wave 2 Batches 1–3 reviewed; Wave 2
-Batch 4, Depth Batches 1–6, and L3 Upgrade Batch 1 implemented and pending
-external review.
+**Date:** 2026-12-31
+**Status:** Phase 0 and Wave 1 complete; Wave 2 Batches 1–3 and L3 Upgrade
+Batch 1 reviewed; Wave 2 Batch 4, Depth Batches 1–6, and L3 Upgrade Batch 2
+implemented and pending external review.
 
 ## Implemented
 
@@ -67,12 +67,12 @@ external review.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 3804 tests pass.
-- `run_selftest(..., samples=1000, master_seed=42)`: all 43 L3-upgraded
-  variants and the six Depth Batch 6 polish variants pass generated-answer,
-  mutant-answer, corrupted-step, and extra-step checks (49,000 samples).
-  Together with earlier batch validation, all 350 registered variants now have
-  1,000-sample validation. L3 coverage is 261 of 350 variants.
+- pytest: 4044 tests pass.
+- `run_selftest(..., samples=1000, master_seed=42)`: all 42 L3 Upgrade Batch 2
+  variants pass generated-answer, mutant-answer, corrupted-step, and
+  extra-step checks (42,000 samples). Together with earlier batch validation,
+  all 350 registered variants now have 1,000-sample validation. L3 coverage is
+  303 of 350 variants.
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
 - Split assignment is stable across different master seeds, and combined shard
   validation finds no train/test structural overlap.
@@ -112,13 +112,21 @@ external review.
 
 ## L3 Upgrade Batch 1
 
-L3 Upgrade Batch 1 is implemented and pending independent review. It upgrades
+L3 Upgrade Batch 1 is implemented and independently reviewed. It upgrades
 21 older L2-only families (43 variants) to canonical independently verified
 JSON solution steps while preserving all prompts, specs, answers, structure
 keys, and split assignments. L3 coverage rises from 218 to 261 of 350
 registered variants. The same batch fixes Cesàro-limit semantics, scales
 measure-preserving orbit lengths, and corrects finite-difference grammar. See
 [L3_UPGRADE_BATCH1.md](L3_UPGRADE_BATCH1.md).
+
+## L3 Upgrade Batch 2
+
+L3 Upgrade Batch 2 is implemented and pending independent review. It upgrades
+21 more older L2-only families (42 variants) to canonical independently
+verified JSON solution steps while preserving all prompts, specs, answers,
+structure keys, and split assignments. Coverage rises from 261 to 303 of 350
+registered variants. See [L3_UPGRADE_BATCH2.md](L3_UPGRADE_BATCH2.md).
 
 ## Depth Batch 6
 
@@ -240,6 +248,6 @@ sink and its 1M benchmark are documented in
 
 ## Next Engineering Step
 
-Pause for external review of L3 Upgrade Batch 1. After review, continue with
-L3 Upgrade Batch 2, then Batch 3, before the 10M-candidate memory/recovery
-benchmark and the first large release.
+Pause for external review of L3 Upgrade Batch 2. After review, complete the
+final L3 Upgrade Batch 3 (303 to 350 of 350 variants), then run the
+10M-candidate memory/recovery benchmark and the first large release.

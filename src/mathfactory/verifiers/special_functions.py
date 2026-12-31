@@ -1,15 +1,16 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from fractions import Fraction
 from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
-from .wave2_common import fraction_value
+from .wave2_common import fraction_text, fraction_value
 
 
 def _legendre_polynomials(degree: int) -> list[sp.Expr]:
@@ -25,6 +26,12 @@ def _legendre_polynomials(degree: int) -> list[sp.Expr]:
     return polynomials[: degree + 1]
 
 
+def _exact_rational_text(value: sp.Expr) -> str:
+    if not isinstance(value, sp.Rational):
+        raise TypeError("expected an exact rational value")
+    return fraction_text(Fraction(int(value.p), int(value.q)))
+
+
 @register_verifier
 class LegendreExpansionVerifier(SpecVerifierBase):
     verifier_id = "msc33_legendre_expansion_verifier_v1"
@@ -35,7 +42,6 @@ class LegendreExpansionVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         a, b, degree = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {"coefficients"}:
@@ -55,12 +61,43 @@ class LegendreExpansionVerifier(SpecVerifierBase):
         expected = sp.expand((a * x + b) ** degree)
         if sp.expand(reconstructed - expected) != 0:
             raise CandidateParseError("Legendre expansion does not match the polynomial")
+        basis = []
+        for polynomial in polynomials:
+            coefficients_in_x = sp.Poly(polynomial, x)
+            basis.append(
+                [
+                    _exact_rational_text(coefficients_in_x.nth(power))
+                    for power in range(coefficients_in_x.degree() + 1)
+                ]
+            )
+        projections = []
+        expected_coefficients = []
+        for order, polynomial in enumerate(polynomials):
+            moment = sp.integrate(sp.expand(expected * polynomial), (x, -1, 1))
+            norm = sp.Rational(2, 2 * order + 1)
+            coefficient = sp.simplify(moment / norm)
+            expected_coefficients.append(_exact_rational_text(coefficient))
+            projections.append(
+                {
+                    "order": order,
+                    "moment": _exact_rational_text(moment),
+                    "norm": _exact_rational_text(norm),
+                    "coefficient": _exact_rational_text(coefficient),
+                }
+            )
+        if [fraction_text(value) for value in coefficients] != expected_coefficients:
+            raise CandidateParseError("candidate coefficients do not match orthogonality")
+        expected_steps = (
+            step_text("legendre_recurrence", basis=basis),
+            step_text("orthogonality", projections=projections),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("legendre_recurrence_built", "expansion_reconstructed"),
+            verification_level=level,
+            checks=("legendre_recurrence_built", "expansion_reconstructed", *step_checks),
         )
 
     @staticmethod

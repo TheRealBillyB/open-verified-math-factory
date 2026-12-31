@@ -5,6 +5,22 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
+
+
+def _measure_steps(intervals: list[tuple[int, int]]) -> tuple[str, ...]:
+    merged: list[list[int]] = []
+    for start, end in intervals:
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    lengths = [end - start for start, end in merged]
+    return (
+        step_text("merge_intervals", intervals=[list(item) for item in intervals], merged=merged),
+        step_text("interval_lengths", intervals=merged, lengths=lengths),
+        step_text("measure_sum", lengths=lengths, measure=sum(lengths)),
+    )
 
 
 def _union_measure(intervals: list[tuple[int, int]]) -> int:
@@ -54,7 +70,7 @@ class IntervalUnionMeasureGenerator:
         structure_key = (
             f"interval_union_measure:intervals={tuple((start, end) for start, end in intervals)}"
         )
-        return spec, str(measure), (), structure_key
+        return spec, str(measure), _measure_steps(intervals), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         intervals = spec["inputs"]["intervals"]

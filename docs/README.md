@@ -1,7 +1,7 @@
 # Open Verified Math Dataset (`MathDataset`)
 
-**Status:** Wave 1 complete; Wave 2 Batches 1–3 reviewed; Wave 2 Batch 4, Depth Batches 1–6, and L3 Upgrade Batch 1 implemented and pending external review.
-**Last Updated:** 2026-12-30
+**Status:** Wave 1 complete; Wave 2 Batches 1–3 and L3 Upgrade Batch 1 reviewed; Wave 2 Batch 4, Depth Batches 1–6, and L3 Upgrade Batch 2 implemented and pending external review.
+**Last Updated:** 2026-12-31
 **Target Platform:** Hugging Face Datasets (Parquet + bundled deterministic verifier suite)
 
 ## 1. Vision
@@ -40,6 +40,7 @@ The pipeline is explicitly designed to run cheaply on a single consumer workstat
 - **[DEPTH_BATCH5.md](DEPTH_BATCH5.md)** — Fifteen L3-first families across 03D, 06D, 11F, 11J, 14M, 18A, 20G, 26D, 34D, 35F, 37E, 51F, 60K, 65M, and 68W, plus Batch 4 prompt formatting fixes.
 - **[DEPTH_BATCH6.md](DEPTH_BATCH6.md)** — Fifteen L3-first families across 11Y, 13B, 16D, 20E, 26E, 28D, 34K, 40C, 42B, 47B, 51A, 54E, 65N, 70H, and 81Q, reaching 150 three-character sub-branches, plus Batch 5 payload/wording fixes.
 - **[L3_UPGRADE_BATCH1.md](L3_UPGRADE_BATCH1.md)** — First 21-family L3 upgrade, moving 43 older variants from L2-only to verified canonical steps and reaching 261/350 L3 variants.
+- **[L3_UPGRADE_BATCH2.md](L3_UPGRADE_BATCH2.md)** — Second 21-family L3 upgrade, moving 42 older variants to verified canonical steps and reaching 303/350 L3 variants.
 - **[PHASE0_STATUS.md](PHASE0_STATUS.md)** — Implemented baseline, verification results, and limitations to resolve before scale.
 - **[DEVELOPMENT.md](DEVELOPMENT.md)** — Local setup, commands, quality gates, and generated-file policy.
 - **[DATASET_CARD.md](DATASET_CARD.md)** — Draft publication documentation; statistics and license remain pending.

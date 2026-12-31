@@ -5,13 +5,13 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
     expression_is_zero,
     parse_sympy_expression,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -28,6 +28,57 @@ def _monomial_moment(expression: sp.Expr, variable: sp.Symbol, shift: int) -> sp
     return total
 
 
+def _derive_fredholm_steps(
+    kernel: list[int],
+    forcing: list[int],
+    scale: int,
+) -> tuple[str, ...]:
+    x = sp.Symbol("x")
+    term_count = len(kernel)
+    moments = [
+        sum(sp.Rational(coefficient, power + row + 1) for power, coefficient in enumerate(forcing))
+        for row in range(term_count)
+    ]
+    matrix = sp.Matrix(
+        term_count,
+        term_count,
+        lambda row, column: (
+            (1 if row == column else 0) - sp.Rational(scale * kernel[row], row + column + 1)
+        ),
+    )
+    rhs = sp.Matrix([scale * kernel[row] * moments[row] for row in range(term_count)])
+    correction = list(matrix.LUsolve(rhs))
+    solution = sp.expand(
+        sum(coefficient * x**power for power, coefficient in enumerate(forcing))
+        + sum(correction[power] * x**power for power in range(term_count))
+    )
+    return (
+        step_text(
+            "forcing_moment_integrals",
+            formula="m_j = integral_0^1 t**j*f(t) dt",
+            moments=[sp.sstr(value) for value in moments],
+        ),
+        step_text(
+            "separable_moment_system",
+            equation="c = m + scale*K*c",
+            matrix=[
+                [sp.sstr(matrix[row, column]) for column in range(matrix.cols)]
+                for row in range(matrix.rows)
+            ],
+            rhs=[sp.sstr(rhs[row]) for row in range(rhs.rows)],
+        ),
+        step_text(
+            "moment_solution",
+            moments=[sp.sstr(value) for value in correction],
+        ),
+        step_text(
+            "reconstruct_solution",
+            polynomial_correction=[sp.sstr(value) for value in correction],
+            value=sp.sstr(solution),
+        ),
+    )
+
+
 @register_verifier
 class FredholmSeparableVerifier(SpecVerifierBase):
     verifier_id = "msc45_fredholm_separable_verifier_v1"
@@ -38,7 +89,6 @@ class FredholmSeparableVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         kernel, forcing, scale = self._parse_spec(spec)
         x = sp.Symbol("x")
         t = sp.Symbol("t")
@@ -53,12 +103,14 @@ class FredholmSeparableVerifier(SpecVerifierBase):
         residual = candidate - forcing_expr - scale * sum(integral_terms)
         if not expression_is_zero(residual):
             raise CandidateParseError("candidate does not satisfy the integral equation")
+        expected_steps = _derive_fredholm_steps(kernel, forcing, scale) if steps else ()
+        verification_level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("kernel_moments_integrated", "integral_residual_zero"),
+            verification_level=verification_level,
+            checks=("kernel_moments_integrated", "integral_residual_zero", *step_checks),
         )
 
     @staticmethod

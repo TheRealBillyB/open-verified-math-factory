@@ -5,13 +5,13 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
     expressions_equivalent,
     parse_sympy_expression,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -25,7 +25,6 @@ class LinearOdeVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         a, b, y0 = self._parse_spec(spec)
         t = sp.Symbol("t")
         candidate = parse_sympy_expression(candidate_answer)
@@ -36,12 +35,30 @@ class LinearOdeVerifier(SpecVerifierBase):
         initial_value = candidate.subs(t, 0)
         if not expressions_equivalent(initial_value, sp.Integer(y0)):
             raise CandidateParseError("candidate does not satisfy the initial condition")
+        integrating_factor = sp.exp(-a * t)
+        expected_solution = (y0 + sp.Rational(b, a)) * sp.exp(a * t) - sp.Rational(b, a)
+        expected_steps = (
+            step_text(
+                "integrating_factor",
+                linear_coefficient=-a,
+                factor=sp.sstr(integrating_factor),
+                transformed_rhs=sp.sstr(b * integrating_factor),
+            ),
+            step_text(
+                "characteristic_solution",
+                root=a,
+                constant=sp.sstr(y0 + sp.Rational(b, a)),
+                particular=sp.sstr(-sp.Rational(b, a)),
+                solution=sp.sstr(expected_solution),
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("ode_residual_zero", "initial_condition_satisfied"),
+            verification_level=level,
+            checks=("ode_residual_zero", "initial_condition_satisfied", *step_checks),
         )
 
     @staticmethod

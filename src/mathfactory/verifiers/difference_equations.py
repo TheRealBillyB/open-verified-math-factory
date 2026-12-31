@@ -5,10 +5,54 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_sympy_expression
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
+
+
+def _canonical_recurrence_solution(
+    order: int,
+    recurrence: list[int],
+    initial: list[int],
+) -> tuple[list[int], sp.Expr]:
+    symbol = sp.Symbol("lambda")
+    polynomial = symbol**order - sum(
+        coefficient * symbol ** (order - index - 1) for index, coefficient in enumerate(recurrence)
+    )
+    roots = sp.roots(sp.Poly(polynomial, symbol), symbol)
+    if len(roots) != order or any(not root.is_Rational for root in roots):
+        raise CandidateParseError("recurrence roots must be distinct rationals")
+    ordered_roots = sorted(int(root) for root in roots)
+    vandermonde = sp.Matrix(
+        order,
+        order,
+        lambda row, column: ordered_roots[column] ** row,
+    )
+    coefficients = vandermonde.LUsolve(sp.Matrix(initial))
+    t = sp.Symbol("t")
+    solution = sp.expand(
+        sum(coefficients[index] * ordered_roots[index] ** t for index in range(order))
+    )
+    return ordered_roots, solution
+
+
+def _recurrence_steps(
+    order: int,
+    recurrence: list[int],
+    initial: list[int],
+) -> tuple[str, ...]:
+    roots, solution = _canonical_recurrence_solution(order, recurrence, initial)
+    return (
+        step_text(
+            "characteristic_roots",
+            order=order,
+            recurrence=recurrence,
+            roots=roots,
+        ),
+        step_text("initial_conditions", initial=initial),
+        step_text("closed_form", expression=sp.sstr(solution)),
+    )
 
 
 @register_verifier
@@ -21,7 +65,6 @@ class LinearRecurrenceClosedFormVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         order, recurrence, initial = self._parse_spec(spec)
         t = sp.Symbol("t")
         candidate = parse_sympy_expression(candidate_answer)
@@ -36,12 +79,16 @@ class LinearRecurrenceClosedFormVerifier(SpecVerifierBase):
         residual = sp.expand_power_exp(residual)
         if sp.simplify(residual) != 0:
             raise CandidateParseError("candidate does not satisfy the recurrence")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _recurrence_steps(order, recurrence, initial),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("initial_terms_verified", "recurrence_residual_zero"),
+            verification_level=level,
+            checks=("initial_terms_verified", "recurrence_residual_zero", *step_checks),
         )
 
     @staticmethod

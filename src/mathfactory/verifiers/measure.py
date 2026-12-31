@@ -3,10 +3,25 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_exact_int
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
+
+
+def _measure_steps(intervals: list[tuple[int, int]]) -> tuple[str, ...]:
+    merged: list[list[int]] = []
+    for start, end in intervals:
+        if merged and start <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], end)
+        else:
+            merged.append([start, end])
+    lengths = [end - start for start, end in merged]
+    return (
+        step_text("merge_intervals", intervals=[list(item) for item in intervals], merged=merged),
+        step_text("interval_lengths", intervals=merged, lengths=lengths),
+        step_text("measure_sum", lengths=lengths, measure=sum(lengths)),
+    )
 
 
 @register_verifier
@@ -19,7 +34,6 @@ class IntervalUnionMeasureVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         intervals = self._parse_spec(spec)
         candidate = parse_exact_int(candidate_answer)
         measure = 0
@@ -33,12 +47,13 @@ class IntervalUnionMeasureVerifier(SpecVerifierBase):
         measure += current_end - current_start
         if candidate != measure:
             raise CandidateParseError("candidate does not match the union measure")
+        level, step_checks = verify_optional_steps(steps, _measure_steps(intervals))
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("intervals_merged", "lebesgue_measure_verified"),
+            verification_level=level,
+            checks=("intervals_merged", "lebesgue_measure_verified", *step_checks),
         )
 
     @staticmethod

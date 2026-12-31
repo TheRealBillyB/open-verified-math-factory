@@ -7,6 +7,7 @@ import sympy as sp
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 
 def _heat_solution(terms: list[dict[str, int]], diffusivity: int) -> sp.Expr:
@@ -23,6 +24,43 @@ def _heat_solution(terms: list[dict[str, int]], diffusivity: int) -> sp.Expr:
 def _heat_initial(terms: list[dict[str, int]]) -> sp.Expr:
     x = sp.Symbol("x")
     return sum(int(term["amplitude"]) * sp.sin(int(term["mode"]) * sp.pi * x) for term in terms)
+
+
+def _heat_steps(
+    terms: list[dict[str, int]],
+    diffusivity: int,
+    solution: sp.Expr,
+) -> tuple[str, ...]:
+    x = sp.Symbol("x")
+    t = sp.Symbol("t")
+    steps: list[str] = []
+    for term in terms:
+        mode = int(term["mode"])
+        amplitude = int(term["amplitude"])
+        eigenvalue = (mode * sp.pi) ** 2
+        decay_rate = diffusivity * eigenvalue
+        decay = sp.exp(-decay_rate * t)
+        eigenfunction = sp.sin(mode * sp.pi * x)
+        steps.append(
+            step_text(
+                "mode_eigenvalue",
+                mode=mode,
+                eigenvalue=sp.sstr(eigenvalue),
+                eigenfunction=sp.sstr(eigenfunction),
+            )
+        )
+        steps.append(
+            step_text(
+                "mode_decay",
+                mode=mode,
+                amplitude=amplitude,
+                decay_rate=sp.sstr(decay_rate),
+                decay=sp.sstr(decay),
+                term=sp.sstr(amplitude * decay * eigenfunction),
+            )
+        )
+    steps.append(step_text("superposition", solution=sp.sstr(solution)))
+    return tuple(steps)
 
 
 @register_generator
@@ -66,7 +104,12 @@ class HeatEquationGenerator:
             f"heat_mode:terms={tuple((term['mode'], term['amplitude']) for term in terms)}"
             f":c={diffusivity}"
         )
-        return spec, sp.sstr(solution), (), structure_key
+        return (
+            spec,
+            sp.sstr(solution),
+            _heat_steps(terms, diffusivity, solution),
+            structure_key,
+        )
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

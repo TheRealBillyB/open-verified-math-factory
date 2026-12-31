@@ -6,6 +6,7 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, polynomial_text
 
 
@@ -21,6 +22,52 @@ def _particular_polynomial(k: int, forcing: list[int]) -> sp.Expr:
         higher = (power + 2) * (power + 1) * coefficients[power + 2] if power + 2 <= degree else 0
         coefficients[power] = sp.Rational(forcing[power], k**2) - sp.Rational(higher, k**2)
     return sp.expand(sum(coefficient * x**power for power, coefficient in enumerate(coefficients)))
+
+
+def _euler_lagrange_steps(
+    k: int,
+    forcing: list[int],
+    left: int,
+    right: int,
+) -> tuple[str, ...]:
+    """Derive the Euler-Lagrange equation and its boundary-pinned extremal."""
+
+    x = sp.Symbol("x")
+    forcing_expr = sum(coefficient * x**power for power, coefficient in enumerate(forcing))
+    y = sp.Function("y")(x)
+    y_prime = sp.diff(y, x)
+    lagrangian = y_prime**2 - k**2 * y**2 + 2 * forcing_expr * y
+    d_l_dy = sp.diff(lagrangian, y)
+    d_l_dy_prime = sp.diff(lagrangian, y_prime)
+    euler_lagrange = sp.expand(sp.diff(d_l_dy_prime, x) - d_l_dy)
+
+    particular = _particular_polynomial(k, forcing)
+    c_cos = left - particular.subs(x, 0)
+    c_sin = (right - particular.subs(x, 1) - c_cos * sp.cos(k)) / sp.sin(k)
+    homogeneous = c_cos * sp.cos(k * x) + c_sin * sp.sin(k * x)
+    solution = particular + c_cos * sp.cos(k * x) + c_sin * sp.sin(k * x)
+    residual = sp.diff(solution, x, 2) + k**2 * solution - forcing_expr
+    return (
+        step_text(
+            "euler_lagrange_derivative",
+            dL_dy=sp.sstr(d_l_dy),
+            dL_dy_prime=sp.sstr(d_l_dy_prime),
+            equation=sp.sstr(sp.Eq(euler_lagrange, 0)),
+        ),
+        step_text(
+            "extremal_ansatz",
+            particular=sp.sstr(particular),
+            c_cos=sp.sstr(c_cos),
+            c_sin=sp.sstr(c_sin),
+            homogeneous=sp.sstr(homogeneous),
+        ),
+        step_text(
+            "extremal_solution",
+            solution=sp.sstr(solution),
+            residual=sp.sstr(sp.expand(residual)),
+            boundaries=[left, right],
+        ),
+    )
 
 
 @register_generator
@@ -64,7 +111,12 @@ class EulerLagrangeExtremalGenerator(L2SpecGenerator):
             "answer_schema": {"kind": "sympy_expr", "variable": "x"},
         }
         structure_key = f"euler_lagrange:k={k}:forcing={tuple(forcing)}:boundaries={(left, right)}"
-        return spec, sp.sstr(solution), (), structure_key
+        return (
+            spec,
+            sp.sstr(solution),
+            _euler_lagrange_steps(k, forcing, left, right),
+            structure_key,
+        )
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

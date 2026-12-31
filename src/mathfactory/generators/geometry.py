@@ -5,6 +5,20 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
+
+
+def _triangle_steps(points: list[list[int]], cross: int) -> tuple[str, ...]:
+    (x0, y0), (x1, y1), (x2, y2) = points
+    return (
+        step_text(
+            "edge_vectors",
+            origin=[x0, y0],
+            vectors=[[x1 - x0, y1 - y0], [x2 - x0, y2 - y0]],
+        ),
+        step_text("cross_product", value=cross),
+        step_text("twice_area", value=abs(cross)),
+    )
 
 
 @register_generator
@@ -38,7 +52,7 @@ class TriangleAreaGenerator:
             "answer_schema": {"kind": "exact_int", "minimum": 1},
         }
         structure_key = f"triangle_double_area:points={tuple(sorted(tuple(p) for p in points))}"
-        return spec, str(abs(cross)), (), structure_key
+        return spec, str(abs(cross)), _triangle_steps(points, cross), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         points = spec["inputs"]["points"]

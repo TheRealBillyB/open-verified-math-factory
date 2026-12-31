@@ -10,6 +10,8 @@ import sympy as sp
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
+from .wave2_common import fraction_text
 
 
 def _harmonic(n: int) -> Fraction:
@@ -28,6 +30,36 @@ def _normalized_weights(weights: list[int]) -> tuple[int, ...]:
     if divisor == 0:
         return tuple(weights)
     return tuple(value // divisor for value in weights)
+
+
+def _series_solution_steps(weights: list[int], total: Fraction) -> tuple[str, ...]:
+    terms = [
+        {
+            "shift": shift,
+            "numerator": weight,
+            "denominator": "n" if shift == 0 else f"n + {shift}",
+        }
+        for shift, weight in enumerate(weights)
+    ]
+    harmonic_numbers = [_harmonic(shift) for shift in range(len(weights))]
+    return (
+        step_text(
+            "partial_fraction_decomposition",
+            terms=terms,
+            coefficient_sum=sum(weights),
+        ),
+        step_text(
+            "telescoping_harmonic_sum",
+            finite_cutoff_identity="sum_j w_j*(H_(N+j) - H_j)",
+            harmonic_numbers=[fraction_text(value) for value in harmonic_numbers],
+            weighted_terms=[
+                fraction_text(-weight * harmonic)
+                for weight, harmonic in zip(weights, harmonic_numbers, strict=True)
+            ],
+            tail_limit=0,
+            value=fraction_text(total),
+        ),
+    )
 
 
 @register_generator
@@ -63,7 +95,7 @@ class RationalSeriesSumGenerator:
             "answer_schema": {"kind": "exact_rational"},
         }
         structure_key = f"rational_series_sum:weights={_normalized_weights(weights)}"
-        return spec, str(total), (), structure_key
+        return spec, str(total), _series_solution_steps(weights, total), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         weights = spec["inputs"]["weights"]

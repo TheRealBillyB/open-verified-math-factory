@@ -6,11 +6,36 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
-from .wave2_common import fraction_value
+from .wave2_common import fraction_text, fraction_value
+
+
+def _polynomial_text(coefficients: list[int], variable: str = "x") -> str:
+    terms = []
+    for power, coefficient in enumerate(coefficients):
+        if coefficient == 0:
+            continue
+        magnitude = abs(coefficient)
+        if power == 0:
+            body = str(magnitude)
+        elif power == 1:
+            body = variable if magnitude == 1 else f"{magnitude}*{variable}"
+        else:
+            base = f"{variable}**{power}"
+            body = base if magnitude == 1 else f"{magnitude}*{base}"
+        terms.append(body if coefficient > 0 else f"-{body}")
+    if not terms:
+        return "0"
+    rendered = terms[0]
+    for term in terms[1:]:
+        if term.startswith("-"):
+            rendered += f" - {term[1:]}"
+        else:
+            rendered += f" + {term}"
+    return rendered
 
 
 def _classify(value: Fraction) -> str:
@@ -19,6 +44,11 @@ def _classify(value: Fraction) -> str:
     if abs(value) > 1:
         return "repelling"
     return "neutral"
+
+
+def _sympy_fraction_text(value: object) -> str:
+    exact = sp.Rational(value)
+    return fraction_text(Fraction(int(exact.p), int(exact.q)))
 
 
 @register_verifier
@@ -31,7 +61,6 @@ class PolynomialFixedPointsVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         coefficients = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -78,12 +107,41 @@ class PolynomialFixedPointsVerifier(SpecVerifierBase):
         ]
         if stability != expected_stability:
             raise CandidateParseError("candidate has incorrect stability classifications")
+        derivative_coefficients = [
+            int(sp.expand(derivative).coeff(x, power))
+            for power in range(sp.Poly(derivative, x).degree() + 1)
+        ]
+        expected_steps = (
+            step_text(
+                "polynomial_and_derivative",
+                polynomial=_polynomial_text(coefficients),
+                derivative=_polynomial_text(derivative_coefficients),
+            ),
+            step_text(
+                "fixed_points",
+                points=[fraction_text(point) for point in expected_points],
+            ),
+            step_text(
+                "stability_classification",
+                derivative_values=[
+                    _sympy_fraction_text(
+                        derivative.subs(
+                            x,
+                            sp.Rational(point.numerator, point.denominator),
+                        )
+                    )
+                    for point in expected_points
+                ],
+                stability=expected_stability,
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("fixed_point_roots_verified", "stability_classified"),
+            verification_level=level,
+            checks=("fixed_point_roots_verified", "stability_classified", *step_checks),
         )
 
     @staticmethod

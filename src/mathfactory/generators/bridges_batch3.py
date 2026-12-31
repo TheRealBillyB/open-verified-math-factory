@@ -11,10 +11,128 @@ import sympy as sp
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 
 def _fraction_text(value: Fraction) -> str:
     return str(value.numerator) if value.denominator == 1 else str(value)
+
+
+def _merge_fraction_intervals(
+    intervals: list[tuple[Fraction, Fraction]],
+) -> list[list[Fraction]]:
+    merged: list[list[Fraction]] = []
+    for left, right in sorted(intervals):
+        if merged and left <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], right)
+        else:
+            merged.append([left, right])
+    return merged
+
+
+def _density_steps(
+    breakpoints: list[Fraction],
+    weights: list[int],
+    events: list[tuple[Fraction, Fraction]],
+) -> tuple[str, ...]:
+    merged_events = _merge_fraction_intervals(events)
+    bins = []
+    normalizer = Fraction(0)
+    for index, weight in enumerate(weights):
+        left = breakpoints[index]
+        right = breakpoints[index + 1]
+        mass = weight * (right - left)
+        normalizer += mass
+        bins.append(
+            {
+                "interval": [_fraction_text(left), _fraction_text(right)],
+                "weight": weight,
+                "mass": _fraction_text(mass),
+            }
+        )
+    contributions = []
+    event_measure = Fraction(0)
+    for event_left, event_right in merged_events:
+        for index, weight in enumerate(weights):
+            left_bin = breakpoints[index]
+            right_bin = breakpoints[index + 1]
+            overlap = min(right_bin, event_right) - max(left_bin, event_left)
+            if overlap > 0:
+                mass = weight * overlap
+                event_measure += mass
+                contributions.append(
+                    {
+                        "event": [
+                            _fraction_text(event_left),
+                            _fraction_text(event_right),
+                        ],
+                        "bin": [
+                            _fraction_text(left_bin),
+                            _fraction_text(right_bin),
+                        ],
+                        "weight": weight,
+                        "overlap": _fraction_text(overlap),
+                        "mass": _fraction_text(mass),
+                    }
+                )
+    probability = event_measure / normalizer
+    return (
+        step_text("density_normalizer", bins=bins, total=_fraction_text(normalizer)),
+        step_text(
+            "event_measure",
+            contributions=contributions,
+            total=_fraction_text(event_measure),
+        ),
+        step_text(
+            "probability",
+            event_measure=_fraction_text(event_measure),
+            normalizer=_fraction_text(normalizer),
+            value=_fraction_text(probability),
+        ),
+    )
+
+
+def _residue_steps(
+    offset: int,
+    amplitude: int,
+    pole_order: int,
+    answer: str,
+) -> tuple[str, ...]:
+    if amplitude == 0:
+        return (
+            step_text(
+                "constant_integrand",
+                denominator=f"({offset})**{pole_order}",
+                value=sp.sstr(2 * sp.pi / offset**pole_order),
+            ),
+            step_text("integral_value", value=answer),
+        )
+    delta = sp.sqrt(offset**2 - amplitude**2)
+    inside = (-offset + delta) / amplitude
+    outside = (-offset - delta) / amplitude
+    z = sp.Symbol("z")
+    regular_part = z ** (pole_order - 1) / (amplitude**pole_order * (z - outside) ** pole_order)
+    residue = (sp.diff(regular_part, z, pole_order - 1) / factorial(pole_order - 1)).subs(z, inside)
+    return (
+        step_text(
+            "unit_circle_substitution",
+            cosine="(z + 1/z)/2",
+            dtheta="dz/(I*z)",
+        ),
+        step_text(
+            "pole_data",
+            delta=sp.sstr(delta),
+            inside=sp.sstr(inside),
+            outside=sp.sstr(outside),
+            order=pole_order,
+        ),
+        step_text(
+            "residue_extraction",
+            regular_part=sp.sstr(regular_part),
+            residue=sp.sstr(residue),
+        ),
+        step_text("integral_value", value=answer),
+    )
 
 
 def _normalize(values: list[int]) -> tuple[int, ...]:
@@ -85,7 +203,7 @@ class StepDensityProbabilityGenerator:
             f":weights={_normalize(weights)}"
             f":events={event_key}"
         )
-        return spec, str(probability), (), structure_key
+        return spec, str(probability), _density_steps(breakpoints, weights, events), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
@@ -183,7 +301,13 @@ class ResidueTrigIntegralGenerator:
         structure_key = (
             f"residue_trig_integral:a={normalized_offset}:b={normalized_amplitude}:n={pole_order}"
         )
-        return spec, sp.sstr(answer), (), structure_key
+        answer_text = sp.sstr(answer)
+        return (
+            spec,
+            answer_text,
+            _residue_steps(offset, amplitude, pole_order, answer_text),
+            structure_key,
+        )
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

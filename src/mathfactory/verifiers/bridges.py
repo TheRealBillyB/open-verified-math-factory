@@ -7,7 +7,6 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
@@ -262,7 +261,6 @@ class QuadraticConstraintVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         a, b, c, d, e = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict):
@@ -283,12 +281,38 @@ class QuadraticConstraintVerifier(SpecVerifierBase):
         if objective != (x - a) ** 2 + (y - b) ** 2:
             raise CandidateParseError("objective value does not match the candidate point")
 
+        denominator = c * c + d * d
+        expected_multiplier = Fraction(2 * (c * a + d * b - e), denominator)
+        expected_x = a - expected_multiplier * c / 2
+        expected_y = b - expected_multiplier * d / 2
+        expected_objective = (expected_x - a) ** 2 + (expected_y - b) ** 2
+        expected_steps = (
+            step_text(
+                "constraint_feasibility",
+                point=[str(expected_x), str(expected_y)],
+                constraint_residual=str(c * expected_x + d * expected_y - e),
+                feasible=True,
+            ),
+            step_text(
+                "lagrange_stationarity",
+                lambda_value=str(expected_multiplier),
+                stationarity_residuals=[
+                    str(2 * (expected_x - a) + expected_multiplier * c),
+                    str(2 * (expected_y - b) + expected_multiplier * d),
+                ],
+            ),
+            step_text(
+                "objective_value",
+                objective=str(expected_objective),
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("constraint_satisfied", "kkt_conditions_satisfied"),
+            verification_level=level,
+            checks=("constraint_satisfied", "kkt_conditions_satisfied", *step_checks),
         )
 
     @staticmethod

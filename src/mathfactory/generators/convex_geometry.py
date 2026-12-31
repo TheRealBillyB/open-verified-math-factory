@@ -5,6 +5,7 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 
 def _cross(origin: tuple[int, int], a: tuple[int, int], b: tuple[int, int]) -> int:
@@ -67,8 +68,15 @@ class ConvexHullAreaGenerator:
             "inputs": {"points": [list(point) for point in points]},
             "answer_schema": {"kind": "exact_int", "minimum": 1},
         }
+        steps = (
+            step_text(
+                "hull_vertices",
+                value=[list(vertex) for vertex in hull],
+            ),
+            step_text("shoelace_area", twice_area=twice_area),
+        )
         structure_key = f"convex_hull_double_area:points={tuple(points)}"
-        return spec, str(twice_area), (), structure_key
+        return spec, str(twice_area), steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         points = spec["inputs"]["points"]

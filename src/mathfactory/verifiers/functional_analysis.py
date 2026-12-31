@@ -5,9 +5,9 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_sympy_expression
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -21,7 +21,6 @@ class GramSchmidtPolynomialVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         a, b, degree = self._parse_spec(spec)
         x = sp.Symbol("x")
         candidate = parse_sympy_expression(candidate_answer)
@@ -42,21 +41,50 @@ class GramSchmidtPolynomialVerifier(SpecVerifierBase):
                 total += coefficient * moment(powers[0])
             return total
 
+        projections: list[dict[str, object]] = []
+        norms_squared: list[str] = []
         orthogonal: list[sp.Expr] = []
         for order in range(degree + 1):
             value = x**order
+            coefficients: list[str] = []
             for previous in orthogonal:
                 coefficient = sp.cancel(inner(x**order, previous) / inner(previous, previous))
+                coefficients.append(sp.sstr(coefficient))
                 value = sp.expand(value - coefficient * previous)
-            orthogonal.append(sp.expand(value))
+            value = sp.expand(value)
+            orthogonal.append(value)
+            norms_squared.append(sp.sstr(sp.cancel(inner(value, value))))
+            if order:
+                projections.append(
+                    {
+                        "order": order,
+                        "coefficients": coefficients,
+                        "residual": sp.sstr(value),
+                    }
+                )
         if sp.expand(candidate - orthogonal[degree]) != 0:
             raise CandidateParseError("candidate is not the monic orthogonal polynomial")
+        expected_steps = (
+            step_text("gram_schmidt_projections", projections=projections),
+            step_text("gram_schmidt_norms", norms_squared=norms_squared),
+            step_text(
+                "monic_orthogonal_polynomial",
+                degree=degree,
+                polynomial=sp.sstr(orthogonal[degree]),
+                monic=True,
+            ),
+        )
+        verification_level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("gram_schmidt_reconstructed", "monic_polynomial_verified"),
+            verification_level=verification_level,
+            checks=(
+                "gram_schmidt_reconstructed",
+                "monic_polynomial_verified",
+                *step_checks,
+            ),
         )
 
     @staticmethod

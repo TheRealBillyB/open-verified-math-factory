@@ -208,12 +208,15 @@ class LegendreProjectionGenerator(L2SpecGenerator):
         target = sp.expand((a * x + b) ** target_degree)
         basis = _legendre_polynomials(projection_degree)
         projection = sp.Integer(0)
+        legendre_coefficients: list[Fraction] = []
         for order, polynomial in enumerate(basis):
             coefficient = sp.Rational(2 * order + 1, 2) * _polynomial_moment(target * polynomial)
+            legendre_coefficients.append(Fraction(int(coefficient.p), int(coefficient.q)))
             projection += coefficient * polynomial
         projection = sp.expand(projection)
         coefficients = _monomial_coefficients(projection, projection_degree)
         error = _polynomial_moment((target - projection) ** 2)
+        target_coefficients = _monomial_coefficients(target, target_degree)
         spec = {
             "spec_version": 1,
             "task_type": "legendre_projection",
@@ -240,7 +243,19 @@ class LegendreProjectionGenerator(L2SpecGenerator):
         structure_key = (
             f"legendre_projection:target=({a},{b},{target_degree}):degree={projection_degree}"
         )
-        return spec, answer, (), structure_key
+        steps = (
+            step_text(
+                "legendre_projection_coefficients",
+                target_coefficients=[fraction_text(value) for value in target_coefficients],
+                legendre_coefficients=[fraction_text(value) for value in legendre_coefficients],
+                monomial_coefficients=[fraction_text(value) for value in coefficients],
+            ),
+            step_text(
+                "squared_residual",
+                squared_error=fraction_text(error),
+            ),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
@@ -340,7 +355,26 @@ class ForcedOscillatorActionGenerator(L2SpecGenerator):
             f"forced_oscillator:m={mass}:k={spring}:F={force}"
             f":q={frequency}:boundaries={(left, right)}"
         )
-        return spec, answer, (), structure_key
+        steps = (
+            step_text(
+                "euler_lagrange_solution",
+                equilibrium=sp.sstr(equilibrium),
+                cosine_coefficient=sp.sstr(cosine_coefficient),
+                sine_coefficient=sp.sstr(sine_coefficient),
+            ),
+            step_text(
+                "stationary_trajectory",
+                trajectory=sp.sstr(trajectory),
+                left=left,
+                right=right,
+            ),
+            step_text(
+                "conserved_energy",
+                velocity_at_zero=sp.sstr(velocity_at_zero),
+                energy=sp.sstr(energy),
+            ),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

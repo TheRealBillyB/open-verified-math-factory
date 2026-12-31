@@ -5,7 +5,6 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
@@ -13,7 +12,45 @@ from ..verification import (
     expressions_equivalent,
     parse_sympy_expression,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
+
+
+def _expected_heat_steps(
+    terms: list[tuple[int, int]],
+    diffusivity: int,
+) -> tuple[str, ...]:
+    x = sp.Symbol("x")
+    t = sp.Symbol("t")
+    steps: list[str] = []
+    solution = 0
+    for mode, amplitude in terms:
+        eigenvalue = (mode * sp.pi) ** 2
+        decay_rate = diffusivity * eigenvalue
+        decay = sp.exp(-decay_rate * t)
+        eigenfunction = sp.sin(mode * sp.pi * x)
+        term = amplitude * decay * eigenfunction
+        solution += term
+        steps.append(
+            step_text(
+                "mode_eigenvalue",
+                mode=mode,
+                eigenvalue=sp.sstr(eigenvalue),
+                eigenfunction=sp.sstr(eigenfunction),
+            )
+        )
+        steps.append(
+            step_text(
+                "mode_decay",
+                mode=mode,
+                amplitude=amplitude,
+                decay_rate=sp.sstr(decay_rate),
+                decay=sp.sstr(decay),
+                term=sp.sstr(term),
+            )
+        )
+    steps.append(step_text("superposition", solution=sp.sstr(solution)))
+    return tuple(steps)
 
 
 @register_verifier
@@ -26,7 +63,6 @@ class HeatEquationVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         terms, diffusivity = self._parse_spec(spec)
         x = sp.Symbol("x")
         t = sp.Symbol("t")
@@ -43,16 +79,20 @@ class HeatEquationVerifier(SpecVerifierBase):
         expected_initial = sum(amplitude * sp.sin(mode * sp.pi * x) for mode, amplitude in terms)
         if not expressions_equivalent(candidate.subs(t, 0), expected_initial):
             raise CandidateParseError("candidate does not satisfy the initial condition")
-
+        level, step_checks = verify_optional_steps(
+            steps,
+            _expected_heat_steps(terms, diffusivity),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
+            verification_level=level,
             checks=(
                 "pde_residual_zero",
                 "boundary_and_initial_conditions",
                 "superposition_checked",
+                *step_checks,
             ),
         )
 

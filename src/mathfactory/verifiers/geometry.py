@@ -3,10 +3,23 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_exact_int
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
+
+
+def _triangle_steps(points: list[tuple[int, int]], cross: int) -> tuple[str, ...]:
+    (x0, y0), (x1, y1), (x2, y2) = points
+    return (
+        step_text(
+            "edge_vectors",
+            origin=[x0, y0],
+            vectors=[[x1 - x0, y1 - y0], [x2 - x0, y2 - y0]],
+        ),
+        step_text("cross_product", value=cross),
+        step_text("twice_area", value=abs(cross)),
+    )
 
 
 @register_verifier
@@ -19,7 +32,6 @@ class TriangleAreaVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         points = self._parse_spec(spec)
         (x0, y0), (x1, y1), (x2, y2) = points
         cross = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0)
@@ -28,12 +40,13 @@ class TriangleAreaVerifier(SpecVerifierBase):
         candidate = parse_exact_int(candidate_answer)
         if candidate != abs(cross):
             raise CandidateParseError("candidate does not equal twice the area")
+        level, step_checks = verify_optional_steps(steps, _triangle_steps(points, cross))
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("triangle_non_collinear", "area_matches"),
+            verification_level=level,
+            checks=("triangle_non_collinear", "area_matches", *step_checks),
         )
 
     @staticmethod

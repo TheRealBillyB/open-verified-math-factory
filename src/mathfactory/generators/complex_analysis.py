@@ -8,6 +8,7 @@ import sympy as sp
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 
 def _polynomial_text(coefficients: list[int], variable: str) -> str:
@@ -80,6 +81,25 @@ class ComplexResidueGenerator:
                 / factorial(pole_order - 1 - power)
             )
         residue = sp.simplify(residue)
+        shifted_coefficients = [sp.expand(shifted).coeff(z, power) for power in range(degree + 1)]
+        pole_terms = []
+        for series_power in range(pole_order):
+            coefficient = sum(
+                shifted_coefficients[power]
+                * rate ** (series_power - power)
+                / factorial(series_power - power)
+                for power in range(min(degree, series_power) + 1)
+            )
+            pole_terms.append(
+                {
+                    "power": series_power - pole_order,
+                    "coefficient": sp.sstr(sp.simplify(coefficient)),
+                }
+            )
+        steps = (
+            step_text("pole_terms", terms=pole_terms),
+            step_text("residue", power=-1, value=sp.sstr(residue)),
+        )
         spec = {
             "spec_version": 1,
             "task_type": "complex_residue",
@@ -95,7 +115,7 @@ class ComplexResidueGenerator:
             f"complex_residue:center={center}:order={pole_order}:rate={rate}"
             f":numerator={tuple(coefficients)}"
         )
-        return spec, sp.sstr(residue), (), structure_key
+        return spec, sp.sstr(residue), steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

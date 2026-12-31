@@ -328,7 +328,27 @@ class QuadraticConstraintGenerator:
             separators=(",", ":"),
         )
         structure_key = quadratic_constraint_structure_key(a, b, c, d, e)
-        return spec, answer, (), structure_key
+        steps = (
+            step_text(
+                "constraint_feasibility",
+                point=[str(x), str(y)],
+                constraint_residual=str(c * x + d * y - e),
+                feasible=True,
+            ),
+            step_text(
+                "lagrange_stationarity",
+                lambda_value=str(multiplier),
+                stationarity_residuals=[
+                    str(2 * (x - a) + multiplier * c),
+                    str(2 * (y - b) + multiplier * d),
+                ],
+            ),
+            step_text(
+                "objective_value",
+                objective=str(objective),
+            ),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

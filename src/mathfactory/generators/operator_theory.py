@@ -6,6 +6,7 @@ from fractions import Fraction
 from typing import Any
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, fraction_text
 
 
@@ -46,6 +47,37 @@ class RayleighQuotientGenerator(L2SpecGenerator):
             (product[index] - rayleigh * vector[index]) ** 2 for index in range(size)
         )
         is_eigenvector = residual_squared == 0
+        residual_vector = [product[index] - rayleigh * vector[index] for index in range(size)]
+        product_norm_squared = sum(Fraction(value * value) for value in product)
+        rayleigh_squared_norm = rayleigh * rayleigh * norm_squared
+        variational_identity = product_norm_squared - rayleigh_squared_norm == residual_squared
+        steps = (
+            step_text(
+                "operator_action",
+                product=product,
+                norm_squared=norm_squared,
+                quadratic_form=numerator,
+            ),
+            step_text(
+                "rayleigh_quotient",
+                numerator=numerator,
+                denominator=norm_squared,
+                rayleigh=fraction_text(rayleigh),
+                residual_vector=[fraction_text(value) for value in residual_vector],
+            ),
+            step_text(
+                "variational_check",
+                product_norm_squared=fraction_text(product_norm_squared),
+                rayleigh_squared_norm=fraction_text(rayleigh_squared_norm),
+                residual_squared=fraction_text(residual_squared),
+                identity_verified=variational_identity,
+            ),
+            step_text(
+                "eigenvector_check",
+                is_eigenvector=is_eigenvector,
+                eigenvalue=fraction_text(rayleigh) if is_eigenvector else None,
+            ),
+        )
         spec = {
             "spec_version": 1,
             "task_type": "rayleigh_quotient",
@@ -67,7 +99,7 @@ class RayleighQuotientGenerator(L2SpecGenerator):
         structure_key = (
             f"rayleigh_quotient:matrix={tuple(tuple(row) for row in matrix)}:vector={tuple(vector)}"
         )
-        return spec, answer, (), structure_key
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

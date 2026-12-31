@@ -7,6 +7,7 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator
 
 
@@ -35,6 +36,55 @@ def _monic_orthogonal_polynomial(a: int, b: int, degree: int) -> sp.Expr:
     )
     coefficients = gram.LUsolve(rhs)
     return sp.expand(x**degree - sum(coefficients[index] * x**index for index in range(degree)))
+
+
+def _gram_schmidt_steps(a: int, b: int, degree: int) -> tuple[str, ...]:
+    """Exact projection coefficients and orthogonal norms for the monomial basis."""
+
+    x = sp.Symbol("x")
+
+    def moment(power: int) -> sp.Rational:
+        value = _moment(a, b, power)
+        return sp.Rational(value.numerator, value.denominator)
+
+    def inner(left: sp.Expr, right: sp.Expr) -> sp.Expr:
+        polynomial = sp.Poly(sp.expand(left * right), x)
+        total = sp.Rational(0)
+        for powers, coefficient in polynomial.terms():
+            total += coefficient * moment(powers[0])
+        return total
+
+    projections: list[dict[str, object]] = []
+    norms_squared: list[str] = []
+    orthogonal: list[sp.Expr] = []
+    for order in range(degree + 1):
+        value = x**order
+        coefficients: list[str] = []
+        for previous in orthogonal:
+            coefficient = sp.cancel(inner(x**order, previous) / inner(previous, previous))
+            coefficients.append(sp.sstr(coefficient))
+            value = sp.expand(value - coefficient * previous)
+        value = sp.expand(value)
+        orthogonal.append(value)
+        norms_squared.append(sp.sstr(sp.cancel(inner(value, value))))
+        if order:
+            projections.append(
+                {
+                    "order": order,
+                    "coefficients": coefficients,
+                    "residual": sp.sstr(value),
+                }
+            )
+    return (
+        step_text("gram_schmidt_projections", projections=projections),
+        step_text("gram_schmidt_norms", norms_squared=norms_squared),
+        step_text(
+            "monic_orthogonal_polynomial",
+            degree=degree,
+            polynomial=sp.sstr(orthogonal[-1]),
+            monic=True,
+        ),
+    )
 
 
 @register_generator
@@ -66,7 +116,7 @@ class GramSchmidtPolynomialGenerator(L2SpecGenerator):
             "answer_schema": {"kind": "sympy_expr", "variable": "x"},
         }
         structure_key = f"gram_schmidt:a={a}:b={b}:degree={degree}"
-        return spec, sp.sstr(polynomial), (), structure_key
+        return spec, sp.sstr(polynomial), _gram_schmidt_steps(a, b, degree), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

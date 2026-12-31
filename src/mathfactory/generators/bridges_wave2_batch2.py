@@ -224,7 +224,8 @@ class LaplaceODEBridgeGenerator(L2SpecGenerator):
         coefficients.append(leading)
         y0 = rng.randint(-bound, bound)
         s = sp.Symbol("s")
-        laplace = sp.cancel((_laplace_forcing(coefficients, b) + y0) / (s + a))
+        forcing_transform = _laplace_forcing(coefficients, b)
+        laplace = sp.cancel((forcing_transform + y0) / (s + a))
         solution = _ode_solution(a, b, coefficients, y0)
         spec = {
             "spec_version": 1,
@@ -245,8 +246,22 @@ class LaplaceODEBridgeGenerator(L2SpecGenerator):
             sort_keys=True,
             separators=(",", ":"),
         )
+        steps = (
+            step_text(
+                "transfer_function",
+                forcing_transform=sp.sstr(forcing_transform),
+                numerator=sp.sstr(forcing_transform + y0),
+                denominator=sp.sstr(s + a),
+                laplace=sp.sstr(laplace),
+            ),
+            step_text(
+                "initial_conditions",
+                y0=y0,
+                solution=sp.sstr(solution),
+            ),
+        )
         structure_key = f"laplace_ode:a={a}:b={b}:forcing={tuple(coefficients)}:y0={y0}"
-        return spec, answer, (), structure_key
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

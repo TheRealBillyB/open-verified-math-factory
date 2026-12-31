@@ -5,13 +5,13 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
     expressions_equivalent,
     parse_sympy_expression,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -25,7 +25,6 @@ class ComplexResidueVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         center, pole_order, rate, coefficients = self._parse_spec(spec)
         candidate = parse_sympy_expression(candidate_answer)
         if candidate.free_symbols:
@@ -41,15 +40,28 @@ class ComplexResidueVerifier(SpecVerifierBase):
             0,
             pole_order,
         ).removeO()
-        expected = sp.expand(series).coeff(w, pole_order - 1)
+        expanded = sp.expand(series)
+        pole_terms = [
+            {
+                "power": power - pole_order,
+                "coefficient": sp.sstr(sp.simplify(expanded.coeff(w, power))),
+            }
+            for power in range(pole_order)
+        ]
+        expected = sp.simplify(expanded.coeff(w, pole_order - 1))
         if not expressions_equivalent(candidate, expected):
             raise CandidateParseError("candidate does not match the Laurent coefficient")
+        expected_steps = (
+            step_text("pole_terms", terms=pole_terms),
+            step_text("residue", power=-1, value=sp.sstr(expected)),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("laurent_expansion_computed", "residue_verified"),
+            verification_level=level,
+            checks=("laurent_expansion_computed", "residue_verified", *step_checks),
         )
 
     @staticmethod

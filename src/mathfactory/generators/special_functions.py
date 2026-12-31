@@ -8,6 +8,7 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, fraction_text
 
 
@@ -22,6 +23,12 @@ def legendre_polynomials(degree: int) -> list[sp.Expr]:
             )
         )
     return polynomials[: degree + 1]
+
+
+def _exact_rational_text(value: sp.Expr) -> str:
+    if not isinstance(value, sp.Rational):
+        raise TypeError("expected an exact rational value")
+    return fraction_text(Fraction(int(value.p), int(value.q)))
 
 
 def _expansion_coefficients(a: int, b: int, degree: int) -> list[Fraction]:
@@ -67,6 +74,35 @@ class LegendreExpansionGenerator(L2SpecGenerator):
         a = rng.choice([value for value in range(-bound, bound + 1) if value])
         b = rng.randint(-bound, bound)
         coefficients = _expansion_coefficients(a, b, degree)
+        x = sp.Symbol("x")
+        polynomials = legendre_polynomials(degree)
+        basis = []
+        for polynomial in polynomials:
+            coefficients_in_x = sp.Poly(polynomial, x)
+            basis.append(
+                [
+                    _exact_rational_text(coefficients_in_x.nth(power))
+                    for power in range(coefficients_in_x.degree() + 1)
+                ]
+            )
+        target = sp.expand((a * x + b) ** degree)
+        projections = []
+        for order, polynomial in enumerate(polynomials):
+            moment = sp.integrate(sp.expand(target * polynomial), (x, -1, 1))
+            norm = sp.Rational(2, 2 * order + 1)
+            coefficient = sp.simplify(moment / norm)
+            projections.append(
+                {
+                    "order": order,
+                    "moment": _exact_rational_text(moment),
+                    "norm": _exact_rational_text(norm),
+                    "coefficient": _exact_rational_text(coefficient),
+                }
+            )
+        steps = (
+            step_text("legendre_recurrence", basis=basis),
+            step_text("orthogonality", projections=projections),
+        )
         spec = {
             "spec_version": 1,
             "task_type": "legendre_expansion",
@@ -83,7 +119,7 @@ class LegendreExpansionGenerator(L2SpecGenerator):
             separators=(",", ":"),
         )
         structure_key = f"legendre_expansion:degree={degree}:a={a}:b={b}"
-        return spec, answer, (), structure_key
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

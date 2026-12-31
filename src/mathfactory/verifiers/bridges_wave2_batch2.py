@@ -6,7 +6,6 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
@@ -22,6 +21,41 @@ from .wave2_common import fraction_text, fraction_value, trig_expression_zero
 
 def _matrix_value(value: object) -> Fraction:
     return fraction_value(value, label="matrix entry")
+
+
+def _expected_forcing_transform(coefficients: Sequence[int], b: int) -> sp.Expr:
+    s = sp.Symbol("s")
+    return sum(
+        coefficient * sp.factorial(power) / (s - b) ** (power + 1)
+        for power, coefficient in enumerate(coefficients)
+    )
+
+
+def _expected_ode_solution(
+    a: int,
+    b: int,
+    coefficients: Sequence[int],
+    y0: int,
+) -> sp.Expr:
+    t = sp.Symbol("t")
+    if a + b != 0:
+        q_coefficients = [sp.Rational(0) for _ in coefficients]
+        for power in range(len(coefficients) - 1, -1, -1):
+            higher = (power + 1) * q_coefficients[power + 1] if power + 1 < len(coefficients) else 0
+            q_coefficients[power] = sp.Rational(
+                coefficients[power] - higher,
+                a + b,
+            )
+        particular = sum(
+            coefficient * t**power for power, coefficient in enumerate(q_coefficients)
+        ) * sp.exp(b * t)
+    else:
+        particular = sum(
+            sp.Rational(coefficient, power + 1) * t ** (power + 1)
+            for power, coefficient in enumerate(coefficients)
+        ) * sp.exp(-a * t)
+    constant = y0 - particular.subs(t, 0)
+    return sp.expand(particular + constant * sp.exp(-a * t))
 
 
 @register_verifier
@@ -172,7 +206,6 @@ class LaplaceODEBridgeVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         a, b, coefficients, y0 = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -195,21 +228,39 @@ class LaplaceODEBridgeVerifier(SpecVerifierBase):
             raise CandidateParseError("solution does not satisfy the ODE")
         if not expressions_equivalent(solution.subs(t, 0), sp.Integer(y0)):
             raise CandidateParseError("initial condition is not satisfied")
-        laplace_forcing = sum(
-            coefficient * sp.factorial(power) / (s - b) ** (power + 1)
-            for power, coefficient in enumerate(coefficients)
-        )
+        laplace_forcing = _expected_forcing_transform(coefficients, b)
         if not expressions_equivalent(
             (s + a) * laplace - y0 - laplace_forcing,
             sp.Integer(0),
         ):
             raise CandidateParseError("Laplace transform does not match the ODE")
+        expected_laplace = sp.cancel((laplace_forcing + y0) / (s + a))
+        expected_solution = _expected_ode_solution(a, b, coefficients, y0)
+        expected_steps = (
+            step_text(
+                "transfer_function",
+                forcing_transform=sp.sstr(laplace_forcing),
+                numerator=sp.sstr(laplace_forcing + y0),
+                denominator=sp.sstr(s + a),
+                laplace=sp.sstr(expected_laplace),
+            ),
+            step_text(
+                "initial_conditions",
+                y0=y0,
+                solution=sp.sstr(expected_solution),
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("time_domain_ode_verified", "laplace_domain_verified"),
+            verification_level=level,
+            checks=(
+                "time_domain_ode_verified",
+                "laplace_domain_verified",
+                *step_checks,
+            ),
         )
 
     @staticmethod

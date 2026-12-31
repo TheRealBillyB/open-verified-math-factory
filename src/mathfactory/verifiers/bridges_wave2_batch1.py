@@ -6,7 +6,6 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
@@ -182,7 +181,6 @@ class LegendreProjectionVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         a, b, target_degree, projection_degree = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -203,8 +201,10 @@ class LegendreProjectionVerifier(SpecVerifierBase):
         x = sp.Symbol("x")
         target = sp.expand((a * x + b) ** target_degree)
         projection_expr = sp.Integer(0)
+        legendre_coefficients: list[Fraction] = []
         for order, polynomial in enumerate(_legendre_polynomials(projection_degree)):
             coefficient = sp.Rational(2 * order + 1, 2) * _moment(target * polynomial)
+            legendre_coefficients.append(Fraction(int(coefficient.p), int(coefficient.q)))
             projection_expr += coefficient * polynomial
         projection_expr = sp.expand(projection_expr)
         expected_coefficients = _monomial_coefficients(projection_expr, projection_degree)
@@ -213,12 +213,31 @@ class LegendreProjectionVerifier(SpecVerifierBase):
         expected_error = _moment((target - projection_expr) ** 2)
         if error != expected_error:
             raise CandidateParseError("incorrect squared projection error")
+        expected_steps = (
+            step_text(
+                "legendre_projection_coefficients",
+                target_coefficients=[
+                    fraction_text(value) for value in _monomial_coefficients(target, target_degree)
+                ],
+                legendre_coefficients=[fraction_text(value) for value in legendre_coefficients],
+                monomial_coefficients=[fraction_text(value) for value in expected_coefficients],
+            ),
+            step_text(
+                "squared_residual",
+                squared_error=fraction_text(expected_error),
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("legendre_projection_verified", "squared_error_verified"),
+            verification_level=level,
+            checks=(
+                "legendre_projection_verified",
+                "squared_error_verified",
+                *step_checks,
+            ),
         )
 
     @staticmethod
@@ -265,7 +284,6 @@ class ForcedOscillatorActionVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         mass, spring, force, frequency, left, right = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -295,15 +313,52 @@ class ForcedOscillatorActionVerifier(SpecVerifierBase):
         initial_energy = energy_expression.subs(t, 0)
         if not expressions_equivalent(energy, initial_energy):
             raise CandidateParseError("energy does not match the conserved quantity")
+        equilibrium = sp.Rational(force, spring)
+        cosine_coefficient = left - equilibrium
+        sine_coefficient = (right - equilibrium - cosine_coefficient * sp.cos(frequency)) / sp.sin(
+            frequency
+        )
+        expected_trajectory = (
+            equilibrium
+            + cosine_coefficient * sp.cos(frequency * t)
+            + sine_coefficient * sp.sin(frequency * t)
+        )
+        expected_velocity_at_zero = sp.diff(expected_trajectory, t).subs(t, 0)
+        expected_energy = (
+            sp.Rational(mass, 2) * expected_velocity_at_zero**2
+            + sp.Rational(spring, 2) * left**2
+            - force * left
+        )
+        expected_steps = (
+            step_text(
+                "euler_lagrange_solution",
+                equilibrium=sp.sstr(equilibrium),
+                cosine_coefficient=sp.sstr(cosine_coefficient),
+                sine_coefficient=sp.sstr(sine_coefficient),
+            ),
+            step_text(
+                "stationary_trajectory",
+                trajectory=sp.sstr(expected_trajectory),
+                left=left,
+                right=right,
+            ),
+            step_text(
+                "conserved_energy",
+                velocity_at_zero=sp.sstr(expected_velocity_at_zero),
+                energy=sp.sstr(expected_energy),
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
+            verification_level=level,
             checks=(
                 "euler_lagrange_residual_zero",
                 "boundary_conditions_verified",
                 "conserved_energy_verified",
+                *step_checks,
             ),
         )
 

@@ -8,6 +8,7 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, polynomial_text
 
 
@@ -81,7 +82,27 @@ class PolynomialFixedPointsGenerator(L2SpecGenerator):
             f"polynomial_dynamics:coefficients={tuple(coefficients)}"
             f":fixed_points={tuple(fixed_points)}"
         )
-        return spec, answer, (), structure_key
+        derivative_coefficients = [
+            int(sp.expand(sp.diff(polynomial, x)).coeff(x, power))
+            for power in range(sp.Poly(sp.diff(polynomial, x), x).degree() + 1)
+        ]
+        steps = (
+            step_text(
+                "polynomial_and_derivative",
+                polynomial=polynomial_text(coefficients),
+                derivative=polynomial_text(derivative_coefficients),
+            ),
+            step_text(
+                "fixed_points",
+                points=[str(point) for point in fixed_points],
+            ),
+            step_text(
+                "stability_classification",
+                derivative_values=[str(int(value)) for value in derivative_values],
+                stability=stability,
+            ),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         coefficients = spec["inputs"]["coefficients"]

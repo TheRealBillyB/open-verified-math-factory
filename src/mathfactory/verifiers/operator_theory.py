@@ -4,11 +4,11 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
-from .wave2_common import fraction_value
+from .wave2_common import fraction_text, fraction_value
 
 
 @register_verifier
@@ -21,7 +21,6 @@ class RayleighQuotientVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         matrix, vector = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -55,12 +54,50 @@ class RayleighQuotientVerifier(SpecVerifierBase):
             raise CandidateParseError("incorrect residual norm")
         if candidate["is_eigenvector"] != (expected_residual == 0):
             raise CandidateParseError("incorrect eigenvector classification")
+        residual_vector = [
+            product[index] - expected_rayleigh * vector[index] for index in range(size)
+        ]
+        product_norm_squared = sum(Fraction(value * value) for value in product)
+        rayleigh_squared_norm = expected_rayleigh * expected_rayleigh * norm_squared
+        variational_identity = product_norm_squared - rayleigh_squared_norm == expected_residual
+        expected_steps = (
+            step_text(
+                "operator_action",
+                product=product,
+                norm_squared=norm_squared,
+                quadratic_form=sum(vector[index] * product[index] for index in range(size)),
+            ),
+            step_text(
+                "rayleigh_quotient",
+                numerator=sum(vector[index] * product[index] for index in range(size)),
+                denominator=norm_squared,
+                rayleigh=fraction_text(expected_rayleigh),
+                residual_vector=[fraction_text(value) for value in residual_vector],
+            ),
+            step_text(
+                "variational_check",
+                product_norm_squared=fraction_text(product_norm_squared),
+                rayleigh_squared_norm=fraction_text(rayleigh_squared_norm),
+                residual_squared=fraction_text(expected_residual),
+                identity_verified=variational_identity,
+            ),
+            step_text(
+                "eigenvector_check",
+                is_eigenvector=expected_residual == 0,
+                eigenvalue=(fraction_text(expected_rayleigh) if expected_residual == 0 else None),
+            ),
+        )
+        verification_level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("rayleigh_quotient_verified", "residual_verified"),
+            verification_level=verification_level,
+            checks=(
+                "rayleigh_quotient_verified",
+                "residual_verified",
+                *step_checks,
+            ),
         )
 
     @staticmethod

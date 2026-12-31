@@ -7,6 +7,7 @@ import sympy as sp
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 
 def _rhs_text(a: int, b: int) -> str:
@@ -37,6 +38,22 @@ class LinearOdeGenerator:
         y0 = rng.randint(-5, 5)
         t = sp.Symbol("t")
         solution = (y0 + sp.Rational(b, a)) * sp.exp(a * t) - sp.Rational(b, a)
+        integrating_factor = sp.exp(-a * t)
+        steps = (
+            step_text(
+                "integrating_factor",
+                linear_coefficient=-a,
+                factor=sp.sstr(integrating_factor),
+                transformed_rhs=sp.sstr(b * integrating_factor),
+            ),
+            step_text(
+                "characteristic_solution",
+                root=a,
+                constant=sp.sstr(y0 + sp.Rational(b, a)),
+                particular=sp.sstr(-sp.Rational(b, a)),
+                solution=sp.sstr(solution),
+            ),
+        )
         spec = {
             "spec_version": 1,
             "task_type": "first_order_linear_ode",
@@ -45,7 +62,7 @@ class LinearOdeGenerator:
             "answer_schema": {"kind": "sympy_expr", "variable": "t"},
         }
         structure_key = f"linear_ode:a={a}:b={b}:y0={y0}"
-        return spec, sp.sstr(solution), (), structure_key
+        return spec, sp.sstr(solution), steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         a = spec["inputs"]["a"]

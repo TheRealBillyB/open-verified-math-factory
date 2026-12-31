@@ -7,6 +7,7 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, polynomial_text
 
 
@@ -43,6 +44,109 @@ def _function_text(coefficients: list[int], kind: str, a: int, b: int) -> str:
     if kind == "exp_sin":
         return f"({polynomial})*exp({a}*t)*sin({b}*t)"
     return f"({polynomial})*exp({a}*t)*cos({b}*t)"
+
+
+def _laplace_solution_steps(
+    coefficients: list[int],
+    kind: str,
+    a: int,
+    b: int,
+    answer: str,
+) -> tuple[str, ...]:
+    s = sp.Symbol("s")
+    steps: list[str] = []
+    final_terms: list[sp.Expr] = []
+    if kind in {"polynomial", "exp"}:
+        unshifted_terms = [
+            coefficient * factorial(power) / s ** (power + 1)
+            for power, coefficient in enumerate(coefficients)
+        ]
+        steps.append(
+            step_text(
+                "laplace_integral_rule",
+                formula="L[t**p] = factorial(p)/s**(p+1)",
+                terms=[
+                    {
+                        "power": power,
+                        "coefficient": coefficient,
+                        "transform": sp.sstr(term),
+                    }
+                    for power, coefficient, term in zip(
+                        range(len(coefficients)),
+                        coefficients,
+                        unshifted_terms,
+                        strict=True,
+                    )
+                ],
+            )
+        )
+        if kind == "polynomial":
+            final_terms = unshifted_terms
+        else:
+            final_terms = [
+                coefficient * factorial(power) / (s - a) ** (power + 1)
+                for power, coefficient in enumerate(coefficients)
+            ]
+            steps.append(
+                step_text(
+                    "laplace_frequency_shift",
+                    rule="F(s-a)",
+                    shift=a,
+                    terms=[sp.sstr(term) for term in final_terms],
+                )
+            )
+    else:
+        unshifted_base = b / (s**2 + b**2) if kind == "exp_sin" else s / (s**2 + b**2)
+        base_function = f"sin({b}*t)" if kind == "exp_sin" else f"cos({b}*t)"
+        steps.append(
+            step_text(
+                "laplace_integral_rule",
+                base_function=base_function,
+                base_transform=sp.sstr(unshifted_base),
+            )
+        )
+        shifted_base = (
+            b / ((s - a) ** 2 + b**2) if kind == "exp_sin" else (s - a) / ((s - a) ** 2 + b**2)
+        )
+        steps.append(
+            step_text(
+                "laplace_frequency_shift",
+                rule="F(s-a)",
+                shift=a,
+                base_transform=sp.sstr(shifted_base),
+            )
+        )
+        final_terms = [
+            coefficient * (-1) ** power * sp.diff(shifted_base, s, power)
+            for power, coefficient in enumerate(coefficients)
+        ]
+        steps.append(
+            step_text(
+                "laplace_derivative_rule",
+                rule="L[t**p*g(t)] = (-1)**p*d^pG/ds^p",
+                terms=[
+                    {
+                        "power": power,
+                        "coefficient": coefficient,
+                        "transform": sp.sstr(term),
+                    }
+                    for power, coefficient, term in zip(
+                        range(len(coefficients)),
+                        coefficients,
+                        final_terms,
+                        strict=True,
+                    )
+                ],
+            )
+        )
+    steps.append(
+        step_text(
+            "laplace_linearity",
+            terms=[sp.sstr(term) for term in final_terms],
+            value=answer,
+        )
+    )
+    return tuple(steps)
 
 
 @register_generator
@@ -94,7 +198,13 @@ class LaplaceTransformGenerator(L2SpecGenerator):
         structure_key = (
             f"laplace_transform:kind={kind}:coefficients={tuple(coefficients)}:a={a}:b={b}"
         )
-        return spec, sp.sstr(transform), (), structure_key
+        answer = sp.sstr(transform)
+        return (
+            spec,
+            answer,
+            _laplace_solution_steps(coefficients, kind, a, b, answer),
+            structure_key,
+        )
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

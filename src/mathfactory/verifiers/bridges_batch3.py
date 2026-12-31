@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from fractions import Fraction
+from math import factorial
 from typing import Any
 
 import sympy as sp
@@ -14,8 +15,13 @@ from ..verification import (
     parse_json_answer,
     parse_sympy_expression,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 from .wave2_common import parse_bounded_fraction
+
+
+def _fraction_text(value: Fraction) -> str:
+    return str(value.numerator) if value.denominator == 1 else str(value)
 
 
 def _fraction(value: object) -> Fraction:
@@ -57,6 +63,111 @@ def _merge(intervals: list[tuple[Fraction, Fraction]]) -> list[tuple[Fraction, F
     return merged
 
 
+def _density_steps(
+    breakpoints: list[Fraction],
+    weights: list[int],
+    events: list[tuple[Fraction, Fraction]],
+) -> tuple[str, ...]:
+    merged_events = _merge(events)
+    bins = []
+    normalizer = Fraction(0)
+    for index, weight in enumerate(weights):
+        left = breakpoints[index]
+        right = breakpoints[index + 1]
+        mass = weight * (right - left)
+        normalizer += mass
+        bins.append(
+            {
+                "interval": [_fraction_text(left), _fraction_text(right)],
+                "weight": weight,
+                "mass": _fraction_text(mass),
+            }
+        )
+    contributions = []
+    event_measure = Fraction(0)
+    for event_left, event_right in merged_events:
+        for index, weight in enumerate(weights):
+            left_bin = breakpoints[index]
+            right_bin = breakpoints[index + 1]
+            overlap = min(right_bin, event_right) - max(left_bin, event_left)
+            if overlap > 0:
+                mass = weight * overlap
+                event_measure += mass
+                contributions.append(
+                    {
+                        "event": [
+                            _fraction_text(event_left),
+                            _fraction_text(event_right),
+                        ],
+                        "bin": [
+                            _fraction_text(left_bin),
+                            _fraction_text(right_bin),
+                        ],
+                        "weight": weight,
+                        "overlap": _fraction_text(overlap),
+                        "mass": _fraction_text(mass),
+                    }
+                )
+    probability = event_measure / normalizer
+    return (
+        step_text("density_normalizer", bins=bins, total=_fraction_text(normalizer)),
+        step_text(
+            "event_measure",
+            contributions=contributions,
+            total=_fraction_text(event_measure),
+        ),
+        step_text(
+            "probability",
+            event_measure=_fraction_text(event_measure),
+            normalizer=_fraction_text(normalizer),
+            value=_fraction_text(probability),
+        ),
+    )
+
+
+def _residue_steps(
+    offset: int,
+    amplitude: int,
+    pole_order: int,
+    answer: str,
+) -> tuple[str, ...]:
+    if amplitude == 0:
+        return (
+            step_text(
+                "constant_integrand",
+                denominator=f"({offset})**{pole_order}",
+                value=sp.sstr(2 * sp.pi / offset**pole_order),
+            ),
+            step_text("integral_value", value=answer),
+        )
+    delta = sp.sqrt(offset**2 - amplitude**2)
+    inside = (-offset + delta) / amplitude
+    outside = (-offset - delta) / amplitude
+    z = sp.Symbol("z")
+    regular_part = z ** (pole_order - 1) / (amplitude**pole_order * (z - outside) ** pole_order)
+    residue = (sp.diff(regular_part, z, pole_order - 1) / factorial(pole_order - 1)).subs(z, inside)
+    return (
+        step_text(
+            "unit_circle_substitution",
+            cosine="(z + 1/z)/2",
+            dtheta="dz/(I*z)",
+        ),
+        step_text(
+            "pole_data",
+            delta=sp.sstr(delta),
+            inside=sp.sstr(inside),
+            outside=sp.sstr(outside),
+            order=pole_order,
+        ),
+        step_text(
+            "residue_extraction",
+            regular_part=sp.sstr(regular_part),
+            residue=sp.sstr(residue),
+        ),
+        step_text("integral_value", value=answer),
+    )
+
+
 @register_verifier
 class StepDensityProbabilityVerifier(SpecVerifierBase):
     verifier_id = "msc28_60_step_density_probability_verifier_v1"
@@ -67,7 +178,6 @@ class StepDensityProbabilityVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         breakpoints, weights, events = self._parse_spec(spec)
         candidate = _fraction(candidate_answer)
         normalizer = sum(
@@ -88,12 +198,16 @@ class StepDensityProbabilityVerifier(SpecVerifierBase):
         expected = event_measure / normalizer
         if candidate != expected:
             raise CandidateParseError("candidate does not match the exact probability")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _density_steps(breakpoints, weights, events),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("density_normalized", "event_measure_verified"),
+            verification_level=level,
+            checks=("density_normalized", "event_measure_verified", *step_checks),
         )
 
     @staticmethod
@@ -152,13 +266,13 @@ class ResidueTrigIntegralVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         offset, amplitude, pole_order = self._parse_spec(spec)
         candidate = parse_sympy_expression(candidate_answer)
         if candidate.free_symbols:
             raise CandidateParseError("integral value must be an exact constant")
         if amplitude == 0:
             expected = 2 * sp.pi / offset**pole_order
+            step_answer = sp.sstr(expected)
         else:
             parameter = sp.Symbol("A")
             base = 2 * sp.pi / sp.sqrt(parameter**2 - amplitude**2)
@@ -167,14 +281,33 @@ class ResidueTrigIntegralVerifier(SpecVerifierBase):
                 / sp.factorial(pole_order - 1)
                 * sp.diff(base, parameter, pole_order - 1)
             ).subs(parameter, offset)
+            delta = sp.sqrt(offset**2 - amplitude**2)
+            inside = (-offset + delta) / amplitude
+            outside = (-offset - delta) / amplitude
+            z = sp.Symbol("z")
+            regular_part = z ** (pole_order - 1) / (
+                amplitude**pole_order * (z - outside) ** pole_order
+            )
+            residue = (sp.diff(regular_part, z, pole_order - 1) / factorial(pole_order - 1)).subs(
+                z, inside
+            )
+            step_answer = sp.sstr(sp.simplify(2 * sp.pi * 2**pole_order * residue))
         if not expressions_equivalent(candidate, expected):
             raise CandidateParseError("candidate does not match the exact trig integral")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _residue_steps(offset, amplitude, pole_order, step_answer),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("unit_circle_residue_identified", "parameter_integral_verified"),
+            verification_level=level,
+            checks=(
+                "unit_circle_residue_identified",
+                "parameter_integral_verified",
+                *step_checks,
+            ),
         )
 
     @staticmethod

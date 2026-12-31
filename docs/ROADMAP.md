@@ -158,6 +158,16 @@ covers 43 variants, including inverse and error-detection framings, and raises
 L3 coverage from 218 to 261 of 350 registered variants without changing specs,
 answers, structure keys, or prompts.
 
+### L3 Upgrade Batch 2 (Implemented; Pending Independent Review)
+See [L3_UPGRADE_BATCH2.md](L3_UPGRADE_BATCH2.md) for the second 21-family
+upgrade from L2-only verification to canonical L3 solution steps. The batch
+covers 42 variants across forced oscillators, constrained optimization,
+measure/probability, complex residues, special functions, ODE/PDE, dynamical
+systems, recurrences, series, integral equations and transforms, operator
+theory, calculus of variations, and geometry. L3 coverage rises from 261 to 303
+of 350 registered variants without changing specs, answers, structure keys, or
+prompts.
+
 ---
 
 ## Wave 3: Tier 2 Natural-Language & CoT Enrichment
