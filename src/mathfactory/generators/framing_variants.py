@@ -6,6 +6,8 @@ import random
 from fractions import Fraction
 from typing import Any
 
+import sympy as sp
+
 from ..models import RawProblem
 from ..registry import register_generator
 from .batch4_common import step_text
@@ -61,6 +63,22 @@ def _error_detection_steps(
     correct: list[Any],
     derivation: list[dict[str, Any]],
 ) -> tuple[str, ...]:
+    def compact(label: str, value: Any, *, full: bool = True) -> Any:
+        if label not in {"boundary_1", "boundary_2"}:
+            return value
+        summary = {"shape": [len(value), len(value[0]) if value else 0]}
+        nonzero = [
+            [row, column, entry]
+            for row, values in enumerate(value)
+            for column, entry in enumerate(values)
+            if entry != 0
+        ]
+        if full:
+            summary["nonzero"] = nonzero
+        else:
+            summary["nonzero_count"] = len(nonzero)
+        return summary
+
     steps = []
     flawed_index = None
     for index, (label, expected, step) in enumerate(zip(labels, correct, derivation, strict=True)):
@@ -73,23 +91,127 @@ def _error_detection_steps(
                 "check_intermediate",
                 index=index,
                 label=label,
-                expected=expected,
-                observed=observed,
+                expected=compact(label, expected, full=False),
+                observed=compact(label, observed, full=False),
                 matches=matches,
             )
         )
     if flawed_index is None:
         raise ValueError("derivation has no corrupted step")
+    flawed_label = labels[flawed_index]
     steps.append(
         step_text(
             "identify_flaw",
             flawed_step=flawed_index,
-            observed=derivation[flawed_index]["value"],
-            corrected_value=correct[flawed_index],
+            observed=compact(flawed_label, derivation[flawed_index]["value"]),
+            corrected_value=compact(flawed_label, correct[flawed_index]),
         )
     )
-    steps.append(step_text("verify_corrected_computation", corrected_values=correct))
+    if flawed_label in {"boundary_1", "boundary_2"}:
+        steps.append(
+            step_text(
+                "verify_corrected_computation",
+                flawed_step=flawed_index,
+                corrected_value=compact(flawed_label, correct[flawed_index]),
+                remaining_values_match=True,
+            )
+        )
+    else:
+        steps.append(step_text("verify_corrected_computation", corrected_values=correct))
     return tuple(steps)
+
+
+def _inverse_channel_flow_steps(
+    inputs: dict[str, Any],
+    gradient: int,
+) -> tuple[str, ...]:
+    gradient_slope = inputs["gradient_slope"]
+    return (
+        step_text(
+            "target_second_derivative",
+            expression=sp.sstr(sp.Integer(gradient) + gradient_slope * sp.Symbol("y")),
+        ),
+        step_text("recovered_gradient", gradient=gradient),
+    )
+
+
+def _inverse_conduction_steps(inputs: dict[str, Any]) -> tuple[str, ...]:
+    layers = inputs["layers"]
+    missing_layer = inputs["missing_layer"]
+    left = inputs["left_temperature"]
+    right = inputs["right_temperature"]
+    target_flux = Fraction(str(inputs["target_flux"]))
+    known_resistance = Fraction(0)
+    for index, layer in enumerate(layers):
+        if index == missing_layer:
+            continue
+        thickness, conductivity = layer
+        known_resistance += Fraction(thickness, conductivity)
+    required_resistance = Fraction(left - right, 1) / target_flux
+    missing_resistance = required_resistance - known_resistance
+    conductivity = layers[missing_layer][1]
+    thickness = missing_resistance * conductivity
+    return (
+        step_text(
+            "known_resistance",
+            value=fraction_text(known_resistance),
+        ),
+        step_text(
+            "required_resistance",
+            total=fraction_text(required_resistance),
+            missing_resistance=fraction_text(missing_resistance),
+        ),
+        step_text(
+            "recover_thickness",
+            missing_layer=missing_layer,
+            conductivity=conductivity,
+            thickness=fraction_text(thickness),
+        ),
+    )
+
+
+def _inverse_population_steps(inputs: dict[str, Any]) -> tuple[str, ...]:
+    model = inputs["model"]
+    if model == "logistic_harvesting":
+        equilibrium = Fraction(str(inputs["target_equilibrium"][0]))
+        growth = inputs["growth"]
+        capacity = inputs["carrying_capacity"]
+        parameter = "harvest"
+        value = growth * (capacity * equilibrium - equilibrium * equilibrium) / capacity
+        relation = {
+            "equilibrium": fraction_text(equilibrium),
+            "formula": "H = r*(K*N-N**2)/K",
+        }
+    elif model == "lotka_volterra":
+        target = inputs["target_equilibrium"]
+        abscissa = Fraction(str(target[0]))
+        delta = inputs["delta"]
+        parameter = "gamma"
+        value = delta * abscissa
+        relation = {
+            "target_equilibrium": [str(entry) for entry in target],
+            "formula": "gamma = delta*x",
+        }
+    else:
+        susceptible = Fraction(str(inputs["target_susceptible"]))
+        parameter = "gamma"
+        value = inputs["beta"] * susceptible - inputs["mu"]
+        relation = {
+            "target_susceptible": fraction_text(susceptible),
+            "formula": "gamma = beta*S-mu",
+        }
+    return (
+        step_text(
+            "inverse_equilibrium_relation",
+            model=model,
+            **relation,
+        ),
+        step_text(
+            "recovered_parameter",
+            parameter=parameter,
+            value=fraction_text(value),
+        ),
+    )
 
 
 def _inverse_linear_system_steps(
@@ -319,7 +441,7 @@ class InverseChannelFlowGenerator(ChannelFlowProfileGenerator):
         return (
             spec,
             _json_answer({"gradient": values["gradient"]}),
-            (),
+            _inverse_channel_flow_steps(spec["inputs"], values["gradient"]),
             structure_key,
         )
 
@@ -380,7 +502,7 @@ class InverseCompositeConductionGenerator(CompositeConductionGenerator):
         return (
             spec,
             _json_answer({"thickness": thickness}),
-            (),
+            _inverse_conduction_steps(spec["inputs"]),
             structure_key,
         )
 
@@ -468,7 +590,7 @@ class InversePopulationEquilibriaGenerator(PopulationEquilibriaGenerator):
         return (
             spec,
             _json_answer({hidden_key: hidden_value}),
-            (),
+            _inverse_population_steps(spec["inputs"]),
             structure_key,
         )
 
@@ -754,7 +876,7 @@ class ErrorDetectionSimplicialGenerator(SimplicialComplexHomologyGenerator):
                     "corrected_value": correct[flaw_index],
                 }
             ),
-            (),
+            _error_detection_steps(labels, correct, derivation),
             structure_key,
         )
 
@@ -833,7 +955,7 @@ class ErrorDetectionLinearCodeGenerator(LinearCodeBlockGenerator):
                     "corrected_value": correct[flaw_index],
                 }
             ),
-            (),
+            _error_detection_steps(labels, correct, derivation),
             structure_key,
         )
 

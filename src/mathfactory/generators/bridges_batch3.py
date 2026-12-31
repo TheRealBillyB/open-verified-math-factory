@@ -351,6 +351,34 @@ class ResidueTrigIntegralWordProblemGenerator(ResidueTrigIntegralGenerator):
         )
 
 
+def _gauss_bonnet_steps(
+    vertices: int,
+    edges: int,
+    faces: int,
+    curvature: sp.Expr,
+) -> tuple[str, ...]:
+    euler = vertices - edges + faces
+    genus = (2 - euler) // 2
+    area = sp.simplify(2 * sp.pi * euler / curvature)
+    return (
+        step_text(
+            "euler_genus",
+            vertices=vertices,
+            edges=edges,
+            faces=faces,
+            euler=euler,
+            genus=genus,
+            betti_numbers=[1, 2 * genus, 1],
+        ),
+        step_text(
+            "gauss_bonnet_area",
+            formula="2*pi*euler/K",
+            curvature=sp.sstr(curvature),
+            area=sp.sstr(area),
+        ),
+    )
+
+
 @register_generator
 class GaussBonnetBridgeGenerator:
     generator_id = "msc53_55_gauss_bonnet_v1"
@@ -412,7 +440,7 @@ class GaussBonnetBridgeGenerator:
             separators=(",", ":"),
         )
         structure_key = f"gauss_bonnet:V={vertices}:E={edges}:F={faces}:K={sp.sstr(curvature)}"
-        return spec, answer, (), structure_key
+        return spec, answer, _gauss_bonnet_steps(vertices, edges, faces, curvature), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

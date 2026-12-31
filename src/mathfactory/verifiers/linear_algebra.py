@@ -19,15 +19,23 @@ from ..verification import (
     problem_fingerprint,
     steps_fingerprint,
 )
+from .batch4_common import step_text, verify_optional_steps
 
 _PROBLEM_PATTERN = re.compile(
     r"Solve A x = b over the rationals, where A = (\[\[.*\]\]) "
     r"and b = (\[\[.*\]\])\. Return x as a JSON column matrix\."
 )
-_DETERMINANT_STEP = re.compile(
-    r"det\(A\) = ([+-]?\d+); since it is nonzero, A x = b has a unique solution\."
-)
-_SOLUTION_STEP = re.compile(r"A\^\(-1\) b = (\[\[.*\]\])")
+
+
+def _step_matrix_values(matrix: sp.Matrix) -> list[list[int | str]]:
+    values: list[list[int | str]] = []
+    for row in range(matrix.rows):
+        rendered = []
+        for column in range(matrix.cols):
+            value = sp.Rational(matrix[row, column])
+            rendered.append(int(value.p) if value.q == 1 else f"{value.p}/{value.q}")
+        values.append(rendered)
+    return values
 
 
 def _exact_integer_matrix(data: object) -> sp.Matrix:
@@ -281,23 +289,15 @@ class LinearSystemVerifier:
         matrix: sp.Matrix,
         expected: sp.Matrix,
     ) -> None:
-        if len(steps) != 2:
-            raise CandidateParseError("expected exactly two verified derivation steps")
-        determinant_match = _DETERMINANT_STEP.fullmatch(steps[0])
-        if determinant_match is None:
-            raise CandidateParseError("malformed determinant step")
-        determinant = int(determinant_match.group(1))
-        independent_determinant = int(matrix.det())
-        if determinant != independent_determinant:
-            raise CandidateParseError("incorrect determinant in derivation steps")
-
-        solution_match = _SOLUTION_STEP.fullmatch(steps[1])
-        if solution_match is None:
-            raise CandidateParseError("malformed solution step")
-        stated_solution = matrix_from_json(
-            solution_match.group(1),
-            rows=expected.rows,
-            columns=1,
+        expected_steps = (
+            step_text(
+                "determinant",
+                determinant=int(matrix.det()),
+                nonzero=True,
+            ),
+            step_text(
+                "inverse_solution",
+                solution=_step_matrix_values(expected),
+            ),
         )
-        if not matrices_equivalent(stated_solution, expected):
-            raise CandidateParseError("incorrect solution in derivation steps")
+        verify_optional_steps(steps, expected_steps)

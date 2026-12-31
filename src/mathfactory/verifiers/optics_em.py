@@ -5,7 +5,6 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
@@ -13,6 +12,7 @@ from ..verification import (
     parse_json_answer,
     parse_sympy_expression,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -51,7 +51,6 @@ class VectorFieldDivCurlVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         fields = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -81,12 +80,31 @@ class VectorFieldDivCurlVerifier(SpecVerifierBase):
         for supplied, expected in zip(curl, expected_curl, strict=True):
             if not expressions_equivalent(supplied, expected):
                 raise CandidateParseError("incorrect curl component")
+        expected_steps = (
+            step_text(
+                "divergence_terms",
+                terms=[
+                    sp.sstr(sp.expand(sp.diff(fields[0], x))),
+                    sp.sstr(sp.expand(sp.diff(fields[1], y))),
+                    sp.sstr(sp.expand(sp.diff(fields[2], z))),
+                ],
+            ),
+            step_text(
+                "divergence",
+                value=sp.sstr(sp.expand(expected_divergence)),
+            ),
+            step_text(
+                "curl",
+                value=[sp.sstr(sp.expand(component)) for component in expected_curl],
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("divergence_verified", "curl_verified"),
+            verification_level=level,
+            checks=("divergence_verified", "curl_verified", *step_checks),
         )
 
     @staticmethod

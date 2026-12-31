@@ -125,6 +125,39 @@ class ControllabilityWordProblemGenerator(ControllabilityGenerator):
         )
 
 
+def _bayes_steps(prior: list[int], likelihood: list[int]) -> tuple[str, ...]:
+    weights = [
+        prior_value * likelihood_value
+        for prior_value, likelihood_value in zip(prior, likelihood, strict=True)
+    ]
+    total = sum(weights)
+    posterior = [Fraction(weight, total) for weight in weights]
+    return (
+        step_text(
+            "unnormalized_posterior_weights",
+            hypotheses=[
+                {
+                    "prior": prior_value,
+                    "likelihood": likelihood_value,
+                    "weight": weight,
+                }
+                for prior_value, likelihood_value, weight in zip(
+                    prior,
+                    likelihood,
+                    weights,
+                    strict=True,
+                )
+            ],
+            total=total,
+        ),
+        step_text(
+            "posterior_normalization",
+            posterior=[str(value) for value in posterior],
+            total_probability=str(sum(posterior, Fraction(0))),
+        ),
+    )
+
+
 @register_generator
 class BayesianPosteriorGenerator:
     generator_id = "msc60_62_bayes_posterior_v1"
@@ -168,7 +201,7 @@ class BayesianPosteriorGenerator:
         structure_key = (
             f"bayes_posterior:prior={_normalize(prior)}:likelihood={_normalize(likelihood)}"
         )
-        return spec, answer, (), structure_key
+        return spec, answer, _bayes_steps(prior, likelihood), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         prior = spec["inputs"]["prior_weights"]

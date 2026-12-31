@@ -7,6 +7,35 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
+
+
+def _topology_steps(intervals: list[dict[str, Any]]) -> tuple[str, ...]:
+    endpoints = sorted({value for item in intervals for value in (item["left"], item["right"])})
+    point_rows = []
+    for point in endpoints:
+        included = False
+        for item in intervals:
+            if item["left"] < point < item["right"]:
+                included = True
+            if point == item["left"] and item["left_closed"]:
+                included = True
+            if point == item["right"] and item["right_closed"]:
+                included = True
+        point_rows.append({"point": point, "included": included})
+    segment_rows = []
+    for left, right in zip(endpoints, endpoints[1:], strict=False):
+        midpoint = Fraction(left + right, 2)
+        included = any(item["left"] < midpoint < item["right"] for item in intervals)
+        segment_rows.append({"left": left, "right": right, "included": included})
+    return (
+        step_text(
+            "endpoint_membership",
+            points=point_rows,
+            segments=segment_rows,
+        ),
+        step_text("topology_classification", **_classify(intervals)),
+    )
 
 
 def _classify(intervals: list[dict[str, Any]]) -> dict[str, bool]:
@@ -114,7 +143,7 @@ class IntervalTopologyGenerator:
         }
         answer = json.dumps(classification, sort_keys=True, separators=(",", ":"))
         structure_key = f"interval_topology:intervals={_interval_key(intervals)}"
-        return spec, answer, (), structure_key
+        return spec, answer, _topology_steps(intervals), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         intervals = spec["inputs"]["intervals"]

@@ -4,11 +4,11 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
-from .wave2_common import fraction_value
+from .wave2_common import fraction_text, fraction_value
 
 
 def _matvec(matrix: list[list[int]], vector: list[int]) -> list[int]:
@@ -28,7 +28,6 @@ class QuantumExpectationVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         hamiltonian, observable, state = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -89,12 +88,33 @@ class QuantumExpectationVerifier(SpecVerifierBase):
             raise CandidateParseError("incorrect variance")
         if commutator != expected_commutator:
             raise CandidateParseError("incorrect commutator")
+        expected_steps = (
+            step_text(
+                "hamiltonian_action",
+                h_state=h_state,
+                h2_state=h2_state,
+                norm_squared=expected_norm,
+            ),
+            step_text(
+                "moments",
+                expectation=fraction_text(expected_expectation),
+                second_moment=fraction_text(second_moment),
+                variance=fraction_text(expected_variance),
+            ),
+            step_text("commutator", value=expected_commutator),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("expectation_verified", "variance_verified", "commutator_verified"),
+            verification_level=level,
+            checks=(
+                "expectation_verified",
+                "variance_verified",
+                "commutator_verified",
+                *step_checks,
+            ),
         )
 
     @staticmethod

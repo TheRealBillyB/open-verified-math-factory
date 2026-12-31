@@ -7,7 +7,83 @@ from fractions import Fraction
 from typing import Any
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, fraction_text
+
+
+def _population_steps(
+    model: str,
+    inputs: dict[str, int],
+    points: list[tuple[Fraction, ...]],
+    stability: list[str],
+) -> tuple[str, ...]:
+    if model == "logistic_harvesting":
+        growth = inputs["growth"]
+        capacity = inputs["carrying_capacity"]
+        harvest = inputs["harvest"]
+        discriminant = growth * growth * capacity * capacity - 4 * growth * harvest * capacity
+        details = {"discriminant": discriminant}
+        jacobian = []
+        for point, label in zip(points, stability, strict=True):
+            derivative = growth * (capacity - 2 * point[0]) / capacity
+            jacobian.append(
+                {
+                    "point": _point_text(point),
+                    "derivative": fraction_text(derivative),
+                    "stability": label,
+                }
+            )
+    elif model == "lotka_volterra":
+        alpha = inputs["alpha"]
+        beta = inputs["beta"]
+        gamma = inputs["gamma"]
+        delta = inputs["delta"]
+        details = {
+            "positive_equilibrium": [
+                fraction_text(Fraction(gamma, delta)),
+                fraction_text(Fraction(alpha, beta)),
+            ]
+        }
+        jacobian = []
+        for point, label in zip(points, stability, strict=True):
+            at_origin = point == (Fraction(0), Fraction(0))
+            jacobian.append(
+                {
+                    "point": _point_text(point),
+                    "trace": alpha - gamma if at_origin else 0,
+                    "determinant": -alpha * gamma if at_origin else alpha * gamma,
+                    "stability": label,
+                }
+            )
+    else:
+        mu = inputs["mu"]
+        beta = inputs["beta"]
+        gamma = inputs["gamma"]
+        population = inputs["population"]
+        transmission_sum = mu + gamma
+        details = {
+            "transmission_sum": transmission_sum,
+            "beta_population": beta * population,
+            "endemic_susceptible": fraction_text(Fraction(transmission_sum, beta)),
+        }
+        threshold = beta * population - transmission_sum
+        jacobian = [
+            {
+                "point": _point_text(point),
+                "threshold": threshold,
+                "stability": label,
+            }
+            for point, label in zip(points, stability, strict=True)
+        ]
+    return (
+        step_text(
+            "equilibrium_solve",
+            model=model,
+            details=details,
+            equilibria=[_point_text(point) for point in points],
+        ),
+        step_text("jacobian_stability", entries=jacobian),
+    )
 
 
 def _logistic_stability(r: int, K: int, equilibrium: Fraction) -> str:
@@ -139,7 +215,12 @@ class PopulationEquilibriaGenerator(L2SpecGenerator):
         structure_key = (
             f"population_equilibria:model={model}:inputs={tuple(sorted(inputs.items()))}"
         )
-        return spec, answer, (), structure_key
+        return (
+            spec,
+            answer,
+            _population_steps(model, inputs, points, stability),
+            structure_key,
+        )
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

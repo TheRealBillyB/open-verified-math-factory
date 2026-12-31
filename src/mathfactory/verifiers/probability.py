@@ -4,10 +4,28 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_exact_rational
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
+
+
+def _expectation_steps(outcomes: list[tuple[int, int]]) -> tuple[str, ...]:
+    total_weight = sum(weight for _, weight in outcomes)
+    rows = [
+        {"value": value, "weight": weight, "weighted_value": value * weight}
+        for value, weight in outcomes
+    ]
+    numerator = sum(value * weight for value, weight in outcomes)
+    return (
+        step_text("weighted_moments", outcomes=rows, total_weight=total_weight),
+        step_text(
+            "expectation",
+            numerator=numerator,
+            denominator=total_weight,
+            value=str(Fraction(numerator, total_weight)),
+        ),
+    )
 
 
 @register_verifier
@@ -20,7 +38,6 @@ class ExpectationVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         outcomes = self._parse_spec(spec)
         total_weight = sum(weight for _, weight in outcomes)
         expected = Fraction(
@@ -30,12 +47,13 @@ class ExpectationVerifier(SpecVerifierBase):
         candidate = parse_exact_rational(candidate_answer)
         if candidate != expected:
             raise CandidateParseError("candidate does not equal the exact expectation")
+        level, step_checks = verify_optional_steps(steps, _expectation_steps(outcomes))
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("distribution_valid", "expectation_matches"),
+            verification_level=level,
+            checks=("distribution_valid", "expectation_matches", *step_checks),
         )
 
     @staticmethod

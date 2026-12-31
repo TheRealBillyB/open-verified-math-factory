@@ -4,11 +4,41 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
-from .wave2_common import fraction_value
+from .wave2_common import fraction_text, fraction_value
+
+
+def _linear_code_steps(
+    received: list[int],
+    syndrome: list[int],
+    codeword: list[int],
+    message: list[int],
+    minimum_distance: int,
+    rate: Fraction,
+) -> tuple[str, ...]:
+    return (
+        step_text("parity_syndrome", syndrome=syndrome),
+        step_text(
+            "corrected_codeword",
+            error_positions=[
+                index
+                for index, (received_bit, codeword_bit) in enumerate(
+                    zip(received, codeword, strict=True)
+                )
+                if received_bit != codeword_bit
+            ],
+            codeword=codeword,
+            message=message,
+        ),
+        step_text(
+            "code_parameters",
+            minimum_distance=minimum_distance,
+            rate=fraction_text(rate),
+        ),
+    )
 
 
 def _rank_gf2(matrix: list[list[int]], columns: int) -> int:
@@ -165,7 +195,6 @@ class LinearCodeBlockVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         inputs = self._parse_spec(spec)
         expected = _analyze_linear_code_inputs(inputs)
         candidate = parse_json_answer(candidate_answer)
@@ -200,12 +229,26 @@ class LinearCodeBlockVerifier(SpecVerifierBase):
             raise CandidateParseError("incorrect minimum distance")
         if fraction_value(candidate["rate"], label="rate") != expected["rate"]:
             raise CandidateParseError("incorrect code rate")
+        expected_steps = _linear_code_steps(
+            list(inputs["received"]),
+            expected["syndrome"],
+            expected["codeword"],
+            expected["message"],
+            expected["minimum_distance"],
+            expected["rate"],
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("syndrome_verified", "unique_decoding_verified", "code_parameters_verified"),
+            verification_level=level,
+            checks=(
+                "syndrome_verified",
+                "unique_decoding_verified",
+                "code_parameters_verified",
+                *step_checks,
+            ),
         )
 
     @staticmethod

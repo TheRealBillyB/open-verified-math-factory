@@ -6,10 +6,52 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_exact_rational, parse_sympy_expression
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
+
+
+def _fraction_text(value: sp.Expr) -> str:
+    rational = sp.Rational(value)
+    return str(Fraction(int(rational.p), int(rational.q)))
+
+
+def _curvature_steps(
+    expression: sp.Expr,
+    point: tuple[int, int],
+) -> tuple[str, ...]:
+    x, y = sp.symbols("x y")
+    fx = sp.diff(expression, x)
+    fy = sp.diff(expression, y)
+    fxx = sp.diff(fx, x)
+    fxy = sp.diff(fx, y)
+    fyy = sp.diff(fy, y)
+    substitutions = {x: point[0], y: point[1]}
+    fx_value = sp.simplify(fx.subs(substitutions))
+    fy_value = sp.simplify(fy.subs(substitutions))
+    fxx_value = sp.simplify(fxx.subs(substitutions))
+    fxy_value = sp.simplify(fxy.subs(substitutions))
+    fyy_value = sp.simplify(fyy.subs(substitutions))
+    numerator = sp.simplify(fxx_value * fyy_value - fxy_value**2)
+    denominator = sp.simplify(1 + fx_value**2 + fy_value**2)
+    value = sp.simplify(numerator / denominator**2)
+    return (
+        step_text(
+            "local_derivatives",
+            fx=sp.sstr(fx_value),
+            fy=sp.sstr(fy_value),
+            fxx=sp.sstr(fxx_value),
+            fxy=sp.sstr(fxy_value),
+            fyy=sp.sstr(fyy_value),
+        ),
+        step_text(
+            "curvature_formula",
+            numerator=sp.sstr(numerator),
+            denominator=sp.sstr(denominator),
+            value=_fraction_text(value),
+        ),
+    )
 
 
 @register_verifier
@@ -22,7 +64,6 @@ class GraphGaussianCurvatureVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         expression, point = self._parse_spec(spec)
         candidate = parse_exact_rational(candidate_answer)
         x, y = sp.symbols("x y")
@@ -44,12 +85,13 @@ class GraphGaussianCurvatureVerifier(SpecVerifierBase):
         expected = Fraction(int(value.p), int(value.q))
         if candidate != expected:
             raise CandidateParseError("candidate does not match the Gaussian curvature")
+        level, step_checks = verify_optional_steps(steps, _curvature_steps(expression, point))
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("first_second_derivatives", "gaussian_curvature_verified"),
+            verification_level=level,
+            checks=("first_second_derivatives", "gaussian_curvature_verified", *step_checks),
         )
 
     @staticmethod

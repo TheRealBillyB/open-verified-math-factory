@@ -8,7 +8,25 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, fraction_text
+
+
+def _stress_steps(
+    i1: int,
+    i2: int,
+    i3: int,
+    hydrostatic: Fraction,
+    von_mises: sp.Expr,
+) -> tuple[str, ...]:
+    return (
+        step_text("principal_invariants", invariants=[str(i1), str(i2), str(i3)]),
+        step_text(
+            "derived_stress",
+            hydrostatic=fraction_text(hydrostatic),
+            von_mises=sp.sstr(von_mises),
+        ),
+    )
 
 
 def _invariants(tensor: list[list[int]]) -> tuple[int, int, int, Fraction, sp.Expr]:
@@ -83,7 +101,7 @@ class StressInvariantsGenerator(L2SpecGenerator):
             separators=(",", ":"),
         )
         structure_key = f"stress_invariants:tensor={tuple(tuple(row) for row in tensor)}"
-        return spec, answer, (), structure_key
+        return spec, answer, _stress_steps(i1, i2, i3, hydrostatic, von_mises), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         tensor = spec["inputs"]["tensor"]

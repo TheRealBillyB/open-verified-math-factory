@@ -5,11 +5,73 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
-from .wave2_common import fraction_value
+from .wave2_common import fraction_text, fraction_value
+
+
+def _apply_boost(
+    dt: Fraction,
+    dx: Fraction,
+    beta: Fraction,
+    gamma: Fraction,
+) -> tuple[Fraction, Fraction]:
+    return gamma * (dt - beta * dx), gamma * (dx - beta * dt)
+
+
+def _lorentz_steps(
+    beta: Fraction,
+    velocity: Fraction,
+    event: tuple[int, int],
+    boost_count: int,
+    gamma: Fraction,
+    velocity_gamma: Fraction,
+) -> tuple[str, ...]:
+    boosted_dt = Fraction(event[0])
+    boosted_dx = Fraction(event[1])
+    added_velocity = Fraction(0)
+    rows = []
+    for index in range(boost_count):
+        current_beta, current_gamma = (
+            (beta, gamma) if index % 2 == 0 else (velocity, velocity_gamma)
+        )
+        boosted_dt, boosted_dx = _apply_boost(
+            boosted_dt,
+            boosted_dx,
+            current_beta,
+            current_gamma,
+        )
+        added_velocity = (
+            current_beta
+            if index == 0
+            else (added_velocity + current_beta) / (1 + added_velocity * current_beta)
+        )
+        rows.append(
+            {
+                "boost": index + 1,
+                "beta": fraction_text(current_beta),
+                "gamma": fraction_text(current_gamma),
+                "dt": fraction_text(boosted_dt),
+                "dx": fraction_text(boosted_dx),
+                "added_velocity": fraction_text(added_velocity),
+            }
+        )
+    return (
+        step_text(
+            "lorentz_factors",
+            beta=fraction_text(beta),
+            gamma=fraction_text(gamma),
+            velocity=fraction_text(velocity),
+            velocity_gamma=fraction_text(velocity_gamma),
+        ),
+        step_text("boost_sequence", boosts=rows),
+        step_text(
+            "invariant_interval",
+            value=str(event[0] * event[0] - event[1] * event[1]),
+        ),
+    )
 
 
 @register_verifier
@@ -22,7 +84,6 @@ class LorentzBoostVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         beta, velocity, event, boost_count = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         required = {
@@ -79,12 +140,25 @@ class LorentzBoostVerifier(SpecVerifierBase):
             raise CandidateParseError("incorrect invariant interval")
         if added_velocity != expected_added:
             raise CandidateParseError("incorrect velocity addition")
+        expected_steps = _lorentz_steps(
+            beta_value,
+            velocity_value,
+            event,
+            boost_count,
+            expected_gamma,
+            velocity_gamma,
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("lorentz_boost_verified", "invariant_and_velocity_addition_verified"),
+            verification_level=level,
+            checks=(
+                "lorentz_boost_verified",
+                "invariant_and_velocity_addition_verified",
+                *step_checks,
+            ),
         )
 
     @staticmethod

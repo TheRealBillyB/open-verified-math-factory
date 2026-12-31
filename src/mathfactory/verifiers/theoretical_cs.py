@@ -1,14 +1,38 @@
 from __future__ import annotations
 
+import itertools
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 import z3
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
+
+
+def _circuit_steps(
+    variables: int,
+    circuits: list[Mapping[str, Any]],
+) -> tuple[str, ...]:
+    first, second = circuits
+    rows = []
+    counterexample = None
+    for assignment in itertools.product((0, 1), repeat=variables):
+        first_value = _evaluate(first, assignment)
+        second_value = _evaluate(second, assignment)
+        rows.append(f"{''.join(str(bit) for bit in assignment)}:{first_value}:{second_value}")
+        if counterexample is None and first_value != second_value:
+            counterexample = list(assignment)
+    return (
+        step_text("truth_table", variables=variables, rows=rows),
+        step_text(
+            "equivalence_result",
+            equivalent=counterexample is None,
+            counterexample=counterexample,
+        ),
+    )
 
 
 def _evaluate(circuit: Mapping[str, Any], assignment: Sequence[int]) -> int:
@@ -55,7 +79,6 @@ class CircuitEquivalenceVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         variables, circuits = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -89,12 +112,13 @@ class CircuitEquivalenceVerifier(SpecVerifierBase):
         z3_equivalent = result == z3.unsat
         if candidate["equivalent"] != z3_equivalent:
             raise CandidateParseError("candidate equivalence does not match Z3")
+        level, step_checks = verify_optional_steps(steps, _circuit_steps(variables, circuits))
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("z3_equivalence_checked", "counterexample_verified"),
+            verification_level=level,
+            checks=("z3_equivalence_checked", "counterexample_verified", *step_checks),
         )
 
     @staticmethod

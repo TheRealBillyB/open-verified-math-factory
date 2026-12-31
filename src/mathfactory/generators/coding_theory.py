@@ -6,6 +6,32 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
+
+
+def _hamming_steps(received: list[int]) -> tuple[str, ...]:
+    corrected = list(received)
+    syndrome1 = corrected[0] ^ corrected[2] ^ corrected[4] ^ corrected[6]
+    syndrome2 = corrected[1] ^ corrected[2] ^ corrected[5] ^ corrected[6]
+    syndrome4 = corrected[3] ^ corrected[4] ^ corrected[5] ^ corrected[6]
+    error_position = syndrome1 + 2 * syndrome2 + 4 * syndrome4
+    if error_position:
+        corrected[error_position - 1] ^= 1
+    data = [corrected[2], corrected[4], corrected[5], corrected[6]]
+    return (
+        step_text(
+            "syndrome_bits",
+            s1=syndrome1,
+            s2=syndrome2,
+            s4=syndrome4,
+            error_position=error_position,
+        ),
+        step_text(
+            "corrected_word",
+            corrected=corrected,
+            data=data,
+        ),
+    )
 
 
 @register_generator
@@ -50,7 +76,7 @@ class HammingCodeGenerator:
             separators=(",", ":"),
         )
         structure_key = f"hamming74:received={tuple(received)}"
-        return spec, answer, (), structure_key
+        return spec, answer, _hamming_steps(received), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         received = spec["inputs"]["received"]

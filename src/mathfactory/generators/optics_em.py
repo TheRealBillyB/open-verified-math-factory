@@ -7,7 +7,31 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, join_signed_terms
+
+
+def _vector_steps(
+    fields: list[sp.Expr],
+    divergence: sp.Expr,
+    curl: list[sp.Expr],
+) -> tuple[str, ...]:
+    x, y, z = sp.symbols("x y z")
+    return (
+        step_text(
+            "divergence_terms",
+            terms=[
+                sp.sstr(sp.expand(sp.diff(fields[0], x))),
+                sp.sstr(sp.expand(sp.diff(fields[1], y))),
+                sp.sstr(sp.expand(sp.diff(fields[2], z))),
+            ],
+        ),
+        step_text("divergence", value=sp.sstr(sp.expand(divergence))),
+        step_text(
+            "curl",
+            value=[sp.sstr(sp.expand(component)) for component in curl],
+        ),
+    )
 
 
 def _component_text(terms: list[list[int]]) -> str:
@@ -112,7 +136,7 @@ class VectorFieldDivCurlGenerator(L2SpecGenerator):
             separators=(",", ":"),
         )
         structure_key = f"vector_field_div_curl:components={_components_key(components)}"
-        return spec, answer, (), structure_key
+        return spec, answer, _vector_steps(fields, divergence, curl), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         components = spec["inputs"]["components"]

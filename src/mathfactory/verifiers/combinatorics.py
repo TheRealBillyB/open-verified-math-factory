@@ -16,14 +16,13 @@ from ..verification import (
     problem_fingerprint,
     steps_fingerprint,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 _PROBLEM_PATTERN = re.compile(
     r"How many (\d+)-element subsets can be chosen from a set with (\d+) elements\? "
     r"Return an exact integer\."
 )
-_FORMULA_STEP = "The number of k-element subsets of an n-element set is C(n, k) = n!/(k!(n-k)!)."
-_EVALUATION_STEP = re.compile(r"C\((\d+), (\d+)\) = (\d+)!/\((\d+)!\((\d+)-(\d+)\)!\) = ([+-]?\d+)")
 
 
 @register_verifier
@@ -171,17 +170,13 @@ class CombinationsVerifier(SpecVerifierBase):
         k: int,
         expected: int,
     ) -> None:
-        if len(steps) != 2 or steps[0] != _FORMULA_STEP:
-            raise CandidateParseError("missing or malformed combinations formula step")
-        match = _EVALUATION_STEP.fullmatch(steps[1])
-        if match is None:
-            raise CandidateParseError("malformed combinations evaluation step")
-        step_n, step_k, factorial_n, factorial_k, subtraction_n, subtraction_k, step_answer = (
-            int(value) for value in match.groups()
+        expected_steps = (
+            step_text(
+                "binomial_formula",
+                formula="C(n,k)=n!/(k!*(n-k)!)",
+                n=n,
+                k=k,
+            ),
+            step_text("binomial_evaluation", n=n, k=k, value=expected),
         )
-        if (step_n, step_k) != (n, k):
-            raise CandidateParseError("derivation step changes the problem parameters")
-        if (factorial_n, factorial_k, subtraction_n, subtraction_k) != (n, k, n, k):
-            raise CandidateParseError("factorial step does not match the problem")
-        if step_answer != expected:
-            raise CandidateParseError("incorrect binomial coefficient in derivation steps")
+        verify_optional_steps(steps, expected_steps)

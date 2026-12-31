@@ -6,7 +6,38 @@ from fractions import Fraction
 from typing import Any
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, fraction_text
+
+
+def _linear_code_steps(
+    received: list[int],
+    syndrome: list[int],
+    codeword: list[int],
+    message: list[int],
+    minimum_distance: int,
+    rate: Fraction,
+) -> tuple[str, ...]:
+    return (
+        step_text("parity_syndrome", syndrome=syndrome),
+        step_text(
+            "corrected_codeword",
+            error_positions=[
+                index
+                for index, (received_bit, codeword_bit) in enumerate(
+                    zip(received, codeword, strict=True)
+                )
+                if received_bit != codeword_bit
+            ],
+            codeword=codeword,
+            message=message,
+        ),
+        step_text(
+            "code_parameters",
+            minimum_distance=minimum_distance,
+            rate=fraction_text(rate),
+        ),
+    )
 
 
 def _encode(message: list[int], matrix_a: list[list[int]]) -> list[int]:
@@ -114,7 +145,19 @@ class LinearCodeBlockGenerator(L2SpecGenerator):
             f":H={tuple(tuple(row) for row in parity_check)}"
             f":received={tuple(received)}"
         )
-        return spec, answer, (), structure_key
+        return (
+            spec,
+            answer,
+            _linear_code_steps(
+                received,
+                syndrome,
+                codeword,
+                message,
+                minimum_distance,
+                Fraction(message_length, length),
+            ),
+            structure_key,
+        )
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

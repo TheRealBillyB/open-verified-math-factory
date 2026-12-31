@@ -7,7 +7,45 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator
+
+
+def _simplicial_steps(
+    vertices: int,
+    edges: list[tuple[int, int]],
+    triangles: list[tuple[int, int, int]],
+) -> tuple[str, ...]:
+    boundary1, boundary2 = _boundary_matrices(vertices, edges, triangles)
+    rank1 = sp.Matrix(boundary1).rank() if edges else 0
+    rank2 = sp.Matrix(boundary2).rank() if triangles else 0
+    euler = vertices - len(edges) + len(triangles)
+    betti = [
+        vertices - rank1,
+        len(edges) - rank1 - rank2,
+        len(triangles) - rank2,
+    ]
+    return (
+        step_text(
+            "oriented_boundaries",
+            boundary_1_columns=[[[start, -1], [end, 1]] for start, end in edges],
+            boundary_2_columns=[
+                [
+                    [[first, second], 1],
+                    [[second, third], 1],
+                    [[first, third], -1],
+                ]
+                for first, second, third in triangles
+            ],
+        ),
+        step_text(
+            "homology_ranks",
+            rank_boundary_1=rank1,
+            rank_boundary_2=rank2,
+            euler_characteristic=euler,
+            betti_numbers=betti,
+        ),
+    )
 
 
 def _boundary_matrices(
@@ -125,7 +163,12 @@ class SimplicialComplexHomologyGenerator(L2SpecGenerator):
             f"simplicial_complex:V={vertex_count}:edges={tuple(edge_list)}"
             f":triangles={tuple(triangles)}"
         )
-        return spec, answer, (), structure_key
+        return (
+            spec,
+            answer,
+            _simplicial_steps(vertex_count, edge_list, triangles),
+            structure_key,
+        )
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

@@ -4,11 +4,47 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 from .wave2_common import parse_bounded_fraction
+
+
+def _linear_program_steps(
+    a: int,
+    b: int,
+    c: int,
+    p: int,
+    q: int,
+) -> tuple[str, ...]:
+    vertices = [
+        (Fraction(0), Fraction(0)),
+        (Fraction(c, a), Fraction(0)),
+        (Fraction(0), Fraction(c, b)),
+    ]
+    values = [p * x + q * y for x, y in vertices]
+    best_index = max(range(len(vertices)), key=lambda index: values[index])
+    x, y = vertices[best_index]
+    return (
+        step_text(
+            "feasible_vertices",
+            vertices=[
+                {
+                    "x": str(vertex_x),
+                    "y": str(vertex_y),
+                    "objective": str(value),
+                }
+                for (vertex_x, vertex_y), value in zip(vertices, values, strict=True)
+            ],
+        ),
+        step_text(
+            "optimal_vertex",
+            x=str(x),
+            y=str(y),
+            objective=str(values[best_index]),
+        ),
+    )
 
 
 def _fraction(value: object) -> Fraction:
@@ -34,7 +70,6 @@ class LinearProgramVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         a, b, c, p, q = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict):
@@ -58,13 +93,13 @@ class LinearProgramVerifier(SpecVerifierBase):
         optimum = max(p * vx + q * vy for vx, vy in vertices)
         if objective != optimum:
             raise CandidateParseError("candidate is not optimal")
-
+        level, step_checks = verify_optional_steps(steps, _linear_program_steps(a, b, c, p, q))
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("candidate_feasible", "vertex_optimum_matches"),
+            verification_level=level,
+            checks=("candidate_feasible", "vertex_optimum_matches", *step_checks),
         )
 
     @staticmethod

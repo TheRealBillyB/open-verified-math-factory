@@ -5,7 +5,6 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
@@ -13,7 +12,32 @@ from ..verification import (
     expressions_equivalent,
     parse_sympy_expression,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
+
+
+def _flow_steps(
+    gradient: int,
+    gradient_slope: int,
+    viscosity: int,
+    height: int,
+    top_velocity: int,
+) -> tuple[str, ...]:
+    y = sp.Symbol("y")
+    particular = sp.Rational(gradient, 2 * viscosity) * y * (y - height) + sp.Rational(
+        gradient_slope, 6 * viscosity
+    ) * y * (y * y - height * height)
+    linear_coefficient = sp.Rational(top_velocity, height)
+    profile = sp.expand(particular + linear_coefficient * y)
+    return (
+        step_text(
+            "integrate_momentum",
+            particular=sp.sstr(particular),
+            constant=sp.sstr(sp.Integer(0)),
+            linear_coefficient=sp.sstr(linear_coefficient),
+        ),
+        step_text("boundary_value_profile", expression=sp.sstr(profile)),
+    )
 
 
 @register_verifier
@@ -26,7 +50,6 @@ class ChannelFlowProfileVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         gradient, gradient_slope, viscosity, height, top_velocity = self._parse_spec(spec)
         y = sp.Symbol("y")
         candidate = parse_sympy_expression(candidate_answer)
@@ -40,12 +63,16 @@ class ChannelFlowProfileVerifier(SpecVerifierBase):
             raise CandidateParseError("lower no-slip condition is not satisfied")
         if not expressions_equivalent(candidate.subs(y, height), sp.Integer(top_velocity)):
             raise CandidateParseError("upper boundary condition is not satisfied")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _flow_steps(gradient, gradient_slope, viscosity, height, top_velocity),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("momentum_residual_zero", "boundary_conditions_verified"),
+            verification_level=level,
+            checks=("momentum_residual_zero", "boundary_conditions_verified", *step_checks),
         )
 
     @staticmethod

@@ -151,14 +151,14 @@ differences, Hamiltonian mechanics, and quantum perturbation theory. The
 collection now has 171 structure families, 350 registered variants, and 150
 three-character sub-branches.
 
-### L3 Upgrade Batch 1 (Implemented; Pending Independent Review)
+### L3 Upgrade Batch 1 (Implemented; Independently Reviewed)
 See [L3_UPGRADE_BATCH1.md](L3_UPGRADE_BATCH1.md) for the first 21-family
 upgrade from L2-only verification to canonical L3 solution steps. The batch
 covers 43 variants, including inverse and error-detection framings, and raises
 L3 coverage from 218 to 261 of 350 registered variants without changing specs,
 answers, structure keys, or prompts.
 
-### L3 Upgrade Batch 2 (Implemented; Pending Independent Review)
+### L3 Upgrade Batch 2 (Implemented; Independently Reviewed)
 See [L3_UPGRADE_BATCH2.md](L3_UPGRADE_BATCH2.md) for the second 21-family
 upgrade from L2-only verification to canonical L3 solution steps. The batch
 covers 42 variants across forced oscillators, constrained optimization,
@@ -167,6 +167,14 @@ systems, recurrences, series, integral equations and transforms, operator
 theory, calculus of variations, and geometry. L3 coverage rises from 261 to 303
 of 350 registered variants without changing specs, answers, structure keys, or
 prompts.
+
+### L3 Upgrade Batch 3 (Implemented; Pending Independent Review)
+See [L3_UPGRADE_BATCH3.md](L3_UPGRADE_BATCH3.md) for the final 21-family
+upgrade, canonical JSON conversion of the six original pilot variants, and the
+new global 350/350 L3 regression test. Every registered variant now emits
+canonical verified steps and falls back to L2 without steps. The batch also
+speeds exact Legendre orthogonality integration by about 13.7x while preserving
+byte-identical outputs.
 
 ---
 

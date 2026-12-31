@@ -6,11 +6,11 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
-from .wave2_common import fraction_value
+from .wave2_common import fraction_text, fraction_value
 
 
 def _parse_matrix(raw: object, size: int) -> sp.Matrix:
@@ -40,7 +40,6 @@ class NormalModeFrequenciesVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         mass, stiffness = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {"frequencies_squared"}:
@@ -62,12 +61,23 @@ class NormalModeFrequenciesVerifier(SpecVerifierBase):
         expected.sort()
         if len(frequencies) != len(expected) or frequencies != expected:
             raise CandidateParseError("candidate frequencies do not match the modes")
+        expected_steps = (
+            step_text(
+                "generalized_characteristic_polynomial",
+                polynomial=sp.sstr(polynomial.as_expr()),
+            ),
+            step_text(
+                "normal_mode_frequencies",
+                frequencies=[fraction_text(value) for value in expected],
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("generalized_eigenproblem_solved", "frequencies_verified"),
+            verification_level=level,
+            checks=("generalized_eigenproblem_solved", "frequencies_verified", *step_checks),
         )
 
     @staticmethod

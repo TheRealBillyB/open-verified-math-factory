@@ -32,6 +32,15 @@ def _exact_rational_text(value: sp.Expr) -> str:
     return fraction_text(Fraction(int(value.p), int(value.q)))
 
 
+def _integrate_polynomial_on_unit_interval(polynomial: sp.Poly) -> sp.Rational:
+    total = sp.Rational(0)
+    for powers, coefficient in polynomial.terms():
+        power = powers[0]
+        if power % 2 == 0:
+            total += coefficient * sp.Rational(2, power + 1)
+    return total
+
+
 @register_verifier
 class LegendreExpansionVerifier(SpecVerifierBase):
     verifier_id = "msc33_legendre_expansion_verifier_v1"
@@ -59,6 +68,7 @@ class LegendreExpansionVerifier(SpecVerifierBase):
             )
         )
         expected = sp.expand((a * x + b) ** degree)
+        expected_polynomial = sp.Poly(expected, x)
         if sp.expand(reconstructed - expected) != 0:
             raise CandidateParseError("Legendre expansion does not match the polynomial")
         basis = []
@@ -73,7 +83,9 @@ class LegendreExpansionVerifier(SpecVerifierBase):
         projections = []
         expected_coefficients = []
         for order, polynomial in enumerate(polynomials):
-            moment = sp.integrate(sp.expand(expected * polynomial), (x, -1, 1))
+            moment = _integrate_polynomial_on_unit_interval(
+                expected_polynomial * sp.Poly(polynomial, x)
+            )
             norm = sp.Rational(2, 2 * order + 1)
             coefficient = sp.simplify(moment / norm)
             expected_coefficients.append(_exact_rational_text(coefficient))

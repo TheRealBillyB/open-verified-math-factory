@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import json
 from dataclasses import replace
 
 import pytest
@@ -88,8 +89,16 @@ def test_linear_verifier_accepts_symbolic_matrix_answers() -> None:
         assert result.passed, result.errors
 
     steps = (
-        "det(A) = 1; since it is nonzero, A x = b has a unique solution.",
-        'A^(-1) b = [["-6/2"],["1+1"]]',
+        json.dumps(
+            {"step": "determinant", "determinant": 1, "nonzero": True},
+            sort_keys=True,
+            separators=(",", ":"),
+        ),
+        json.dumps(
+            {"step": "inverse_solution", "solution": [[-3], [2]]},
+            sort_keys=True,
+            separators=(",", ":"),
+        ),
     )
     step_result = verifier.verify(problem, candidates[0], steps)
     assert step_result.passed, step_result.errors
@@ -110,8 +119,19 @@ def test_linear_verifier_accepts_non_integer_rational_steps() -> None:
         branch_name="linear_algebra",
         difficulty=2,
         solution_steps=(
-            "det(A) = 4; since it is nonzero, A x = b has a unique solution.",
-            'A^(-1) b = [["1/2"],["1/2"]]',
+            json.dumps(
+                {"step": "determinant", "determinant": 4, "nonzero": True},
+                sort_keys=True,
+                separators=(",", ":"),
+            ),
+            json.dumps(
+                {
+                    "step": "inverse_solution",
+                    "solution": [["1/2"], ["1/2"]],
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ),
         ),
     )
     result = create_verifier("msc15_linear_system_verifier_v1").verify(
@@ -200,7 +220,7 @@ def test_l3_rejects_unvalidated_derivation_text() -> None:
         problem.solution_steps,
     )
     assert not result.passed
-    assert "malformed" in result.errors[0]
+    assert "canonical JSON" in result.errors[0]
 
 
 def test_verification_result_serializes() -> None:

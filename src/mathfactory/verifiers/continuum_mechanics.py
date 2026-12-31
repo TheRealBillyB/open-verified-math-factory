@@ -5,13 +5,13 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
     expressions_equivalent,
     parse_json_answer,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 from .wave2_common import exact_constant
 
@@ -26,7 +26,6 @@ class StressInvariantsVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         tensor = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -77,12 +76,24 @@ class StressInvariantsVerifier(SpecVerifierBase):
             raise CandidateParseError("incorrect hydrostatic stress")
         if not expressions_equivalent(von_mises, sp.sqrt(von_mises_squared)):
             raise CandidateParseError("incorrect von Mises stress")
+        expected_steps = (
+            step_text(
+                "principal_invariants",
+                invariants=[str(value) for value in expected_invariants],
+            ),
+            step_text(
+                "derived_stress",
+                hydrostatic=sp.sstr(expected_hydrostatic),
+                von_mises=sp.sstr(sp.sqrt(von_mises_squared)),
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("stress_invariants_verified", "von_mises_verified"),
+            verification_level=level,
+            checks=("stress_invariants_verified", "von_mises_verified", *step_checks),
         )
 
     @staticmethod

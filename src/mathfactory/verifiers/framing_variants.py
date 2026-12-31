@@ -7,7 +7,6 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
@@ -87,6 +86,22 @@ def _error_detection_steps(
     expected_values: list[Any],
     derivation: list[Mapping[str, Any]],
 ) -> tuple[str, ...]:
+    def compact(label: str, value: Any, *, full: bool = True) -> Any:
+        if label not in {"boundary_1", "boundary_2"}:
+            return value
+        summary = {"shape": [len(value), len(value[0]) if value else 0]}
+        nonzero = [
+            [row, column, entry]
+            for row, values in enumerate(value)
+            for column, entry in enumerate(values)
+            if entry != 0
+        ]
+        if full:
+            summary["nonzero"] = nonzero
+        else:
+            summary["nonzero_count"] = len(nonzero)
+        return summary
+
     steps = []
     flawed_index = None
     for index, (label, expected, step) in enumerate(
@@ -101,23 +116,153 @@ def _error_detection_steps(
                 "check_intermediate",
                 index=index,
                 label=label,
-                expected=expected,
-                observed=observed,
+                expected=compact(label, expected, full=False),
+                observed=compact(label, observed, full=False),
                 matches=matches,
             )
         )
     if flawed_index is None:
         raise CandidateParseError("derivation must contain exactly one flaw")
+    flawed_label = labels[flawed_index]
     steps.append(
         step_text(
             "identify_flaw",
             flawed_step=flawed_index,
-            observed=derivation[flawed_index]["value"],
-            corrected_value=expected_values[flawed_index],
+            observed=compact(flawed_label, derivation[flawed_index]["value"]),
+            corrected_value=compact(flawed_label, expected_values[flawed_index]),
         )
     )
-    steps.append(step_text("verify_corrected_computation", corrected_values=expected_values))
+    if flawed_label in {"boundary_1", "boundary_2"}:
+        steps.append(
+            step_text(
+                "verify_corrected_computation",
+                flawed_step=flawed_index,
+                corrected_value=compact(
+                    flawed_label,
+                    expected_values[flawed_index],
+                ),
+                remaining_values_match=True,
+            )
+        )
+    else:
+        steps.append(
+            step_text(
+                "verify_corrected_computation",
+                corrected_values=expected_values,
+            )
+        )
     return tuple(steps)
+
+
+def _inverse_channel_flow_steps(
+    inputs: Mapping[str, Any],
+    target: sp.Expr,
+) -> tuple[str, ...]:
+    gradient_slope = _integer(inputs.get("gradient_slope"), label="gradient_slope")
+    viscosity = _integer(inputs.get("viscosity"), label="viscosity", positive=True)
+    y = sp.Symbol("y")
+    second_derivative = sp.expand(viscosity * sp.diff(target, y, 2))
+    recovered = sp.simplify(second_derivative - gradient_slope * y)
+    if not recovered.is_Integer:
+        raise CandidateParseError("recovered gradient must be an integer")
+    return (
+        step_text(
+            "target_second_derivative",
+            expression=sp.sstr(second_derivative),
+        ),
+        step_text("recovered_gradient", gradient=int(recovered)),
+    )
+
+
+def _inverse_conduction_steps(inputs: Mapping[str, Any]) -> tuple[str, ...]:
+    layers = inputs["layers"]
+    missing_layer = _integer(inputs.get("missing_layer"), label="missing_layer")
+    left = _integer(inputs.get("left_temperature"), label="left_temperature")
+    right = _integer(inputs.get("right_temperature"), label="right_temperature")
+    target_flux = fraction_value(inputs.get("target_flux"), label="target_flux")
+    known_resistance = Fraction(0)
+    for index, layer in enumerate(layers):
+        if index == missing_layer:
+            continue
+        thickness, conductivity = layer
+        known_resistance += Fraction(thickness, conductivity)
+    required_resistance = Fraction(left - right, 1) / target_flux
+    missing_resistance = required_resistance - known_resistance
+    conductivity = layers[missing_layer][1]
+    thickness = missing_resistance * conductivity
+    return (
+        step_text(
+            "known_resistance",
+            value=_step_number(known_resistance),
+        ),
+        step_text(
+            "required_resistance",
+            total=_step_number(required_resistance),
+            missing_resistance=_step_number(missing_resistance),
+        ),
+        step_text(
+            "recover_thickness",
+            missing_layer=missing_layer,
+            conductivity=conductivity,
+            thickness=_step_number(thickness),
+        ),
+    )
+
+
+def _inverse_population_steps(inputs: Mapping[str, Any]) -> tuple[str, ...]:
+    model = inputs.get("model")
+    if model == "logistic_harvesting":
+        target = inputs.get("target_equilibrium")
+        equilibrium = fraction_value(target[0], label="target equilibrium")
+        growth = _integer(inputs.get("growth"), label="growth", positive=True)
+        capacity = _integer(
+            inputs.get("carrying_capacity"),
+            label="carrying_capacity",
+            positive=True,
+        )
+        parameter = "harvest"
+        value = growth * (capacity * equilibrium - equilibrium * equilibrium) / capacity
+        relation = {
+            "equilibrium": _step_number(equilibrium),
+            "formula": "H = r*(K*N-N**2)/K",
+        }
+    elif model == "lotka_volterra":
+        target = inputs.get("target_equilibrium")
+        abscissa = fraction_value(target[0], label="target equilibrium")
+        delta = _integer(inputs.get("delta"), label="delta", positive=True)
+        parameter = "gamma"
+        value = delta * abscissa
+        relation = {
+            "target_equilibrium": [str(entry) for entry in target],
+            "formula": "gamma = delta*x",
+        }
+    elif model == "sir":
+        susceptible = fraction_value(
+            inputs.get("target_susceptible"),
+            label="target_susceptible",
+        )
+        parameter = "gamma"
+        value = _integer(inputs.get("beta"), label="beta", positive=True) * susceptible - _integer(
+            inputs.get("mu"), label="mu", positive=True
+        )
+        relation = {
+            "target_susceptible": _step_number(susceptible),
+            "formula": "gamma = beta*S-mu",
+        }
+    else:
+        raise CandidateParseError("unsupported inverse population model")
+    return (
+        step_text(
+            "inverse_equilibrium_relation",
+            model=model,
+            **relation,
+        ),
+        step_text(
+            "recovered_parameter",
+            parameter=parameter,
+            value=_step_number(value),
+        ),
+    )
 
 
 def _inverse_linear_system_steps(
@@ -328,7 +473,6 @@ class InverseChannelFlowVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         inputs = _inputs_for(spec, "inverse_channel_flow")
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {"gradient"}:
@@ -352,12 +496,16 @@ class InverseChannelFlowVerifier(SpecVerifierBase):
         )
         if sp.expand(target - expected) != 0:
             raise CandidateParseError("incorrect pressure-gradient parameter")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _inverse_channel_flow_steps(inputs, target),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("target_profile_verified", "unique_gradient_verified"),
+            verification_level=level,
+            checks=("target_profile_verified", "unique_gradient_verified", *step_checks),
         )
 
 
@@ -371,7 +519,6 @@ class InverseCompositeConductionVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         inputs = _inputs_for(spec, "inverse_composite_conduction")
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {"thickness"}:
@@ -415,12 +562,16 @@ class InverseCompositeConductionVerifier(SpecVerifierBase):
         target_flux = fraction_value(inputs.get("target_flux"), label="target_flux")
         if Fraction(left - right, 1) / resistance != target_flux:
             raise CandidateParseError("incorrect missing layer thickness")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _inverse_conduction_steps(inputs),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("target_flux_verified", "unique_thickness_verified"),
+            verification_level=level,
+            checks=("target_flux_verified", "unique_thickness_verified", *step_checks),
         )
 
 
@@ -434,7 +585,6 @@ class InversePopulationEquilibriaVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         inputs = _inputs_for(spec, "inverse_population_equilibria")
         candidate = parse_json_answer(candidate_answer)
         model = inputs.get("model")
@@ -500,12 +650,16 @@ class InversePopulationEquilibriaVerifier(SpecVerifierBase):
                 raise CandidateParseError("incorrect SIR recovery parameter")
         else:
             raise CandidateParseError("unsupported inverse population model")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _inverse_population_steps(inputs),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("inverse_parameter_unique", "target_equilibrium_verified"),
+            verification_level=level,
+            checks=("inverse_parameter_unique", "target_equilibrium_verified", *step_checks),
         )
 
 
@@ -698,7 +852,6 @@ class ErrorDetectionSimplicialVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         vertices, edges, triangles = _parse_simplicial_inputs(spec)
         inputs = spec["inputs"]
         boundary1, boundary2 = _boundary_matrices(vertices, edges, triangles)
@@ -745,12 +898,16 @@ class ErrorDetectionSimplicialVerifier(SpecVerifierBase):
             )
         ):
             raise CandidateParseError("incorrect flaw diagnosis or correction")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _error_detection_steps(expected_labels, expected_values, derivation),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("flaw_localized", "corrected_topology_verified"),
+            verification_level=level,
+            checks=("flaw_localized", "corrected_topology_verified", *step_checks),
         )
 
 
@@ -764,7 +921,6 @@ class ErrorDetectionLinearCodeVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         inputs = _inputs_for(spec, "error_detection_linear_code")
         expected = _analyze_linear_code_inputs(inputs)
         expected_rate = expected["rate"]
@@ -811,10 +967,14 @@ class ErrorDetectionLinearCodeVerifier(SpecVerifierBase):
                 raise CandidateParseError("incorrect corrected rate")
         elif not _json_exact_equal(corrected, expected_values[flawed_step]):
             raise CandidateParseError("incorrect corrected value")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _error_detection_steps(expected_labels, expected_values, derivation),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("flaw_localized", "corrected_decoding_verified"),
+            verification_level=level,
+            checks=("flaw_localized", "corrected_decoding_verified", *step_checks),
         )

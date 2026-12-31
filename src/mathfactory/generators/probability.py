@@ -8,6 +8,25 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
+
+
+def _expectation_steps(outcomes: list[list[int]]) -> tuple[str, ...]:
+    total_weight = sum(weight for _, weight in outcomes)
+    rows = [
+        {"value": value, "weight": weight, "weighted_value": value * weight}
+        for value, weight in outcomes
+    ]
+    numerator = sum(value * weight for value, weight in outcomes)
+    return (
+        step_text("weighted_moments", outcomes=rows, total_weight=total_weight),
+        step_text(
+            "expectation",
+            numerator=numerator,
+            denominator=total_weight,
+            value=str(Fraction(numerator, total_weight)),
+        ),
+    )
 
 
 def expectation_structure_key(outcomes: list[list[int]]) -> str:
@@ -55,7 +74,14 @@ class ExpectationGenerator:
         structure_key = expectation_structure_key(
             [[value, weight] for value, weight in zip(values, weights, strict=True)]
         )
-        return spec, str(expectation), (), structure_key
+        return (
+            spec,
+            str(expectation),
+            _expectation_steps(
+                [[value, weight] for value, weight in zip(values, weights, strict=True)]
+            ),
+            structure_key,
+        )
 
     def _render(self, spec: dict[str, Any]) -> str:
         outcomes = spec["inputs"]["outcomes"]

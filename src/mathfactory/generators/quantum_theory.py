@@ -6,7 +6,53 @@ from fractions import Fraction
 from typing import Any
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, fraction_text
+
+
+def _quantum_steps(
+    hamiltonian: list[list[int]],
+    observable: list[list[int]],
+    state: list[int],
+) -> tuple[str, ...]:
+    norm_squared = sum(value * value for value in state)
+    h_state = _matvec(hamiltonian, state)
+    h2_state = _matvec(hamiltonian, h_state)
+    expectation = Fraction(
+        sum(state[index] * h_state[index] for index in range(len(state))),
+        norm_squared,
+    )
+    second_moment = Fraction(
+        sum(state[index] * h2_state[index] for index in range(len(state))),
+        norm_squared,
+    )
+    variance = second_moment - expectation**2
+    commutator = [
+        [
+            sum(
+                hamiltonian[row][k] * observable[k][column]
+                - observable[row][k] * hamiltonian[k][column]
+                for k in range(len(state))
+            )
+            for column in range(len(state))
+        ]
+        for row in range(len(state))
+    ]
+    return (
+        step_text(
+            "hamiltonian_action",
+            h_state=h_state,
+            h2_state=h2_state,
+            norm_squared=norm_squared,
+        ),
+        step_text(
+            "moments",
+            expectation=fraction_text(expectation),
+            second_moment=fraction_text(second_moment),
+            variance=fraction_text(variance),
+        ),
+        step_text("commutator", value=commutator),
+    )
 
 
 def _symmetric_matrix(rng: random.Random, size: int, bound: int) -> list[list[int]]:
@@ -104,7 +150,7 @@ class QuantumExpectationGenerator(L2SpecGenerator):
             f"quantum_expectation:H={tuple(tuple(row) for row in hamiltonian)}"
             f":A={tuple(tuple(row) for row in observable)}:psi={tuple(state)}"
         )
-        return spec, answer, (), structure_key
+        return spec, answer, _quantum_steps(hamiltonian, observable, state), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

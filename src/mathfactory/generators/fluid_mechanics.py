@@ -6,7 +6,32 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, polynomial_text
+
+
+def _flow_steps(
+    gradient: int,
+    gradient_slope: int,
+    viscosity: int,
+    height: int,
+    top_velocity: int,
+) -> tuple[str, ...]:
+    y = sp.Symbol("y")
+    particular = sp.Rational(gradient, 2 * viscosity) * y * (y - height) + sp.Rational(
+        gradient_slope, 6 * viscosity
+    ) * y * (y * y - height * height)
+    linear_coefficient = sp.Rational(top_velocity, height)
+    profile = sp.expand(particular + linear_coefficient * y)
+    return (
+        step_text(
+            "integrate_momentum",
+            particular=sp.sstr(particular),
+            constant=sp.sstr(sp.Integer(0)),
+            linear_coefficient=sp.sstr(linear_coefficient),
+        ),
+        step_text("boundary_value_profile", expression=sp.sstr(profile)),
+    )
 
 
 @register_generator
@@ -58,7 +83,12 @@ class ChannelFlowProfileGenerator(L2SpecGenerator):
             f"channel_flow:G={gradient}:G1={gradient_slope}"
             f":mu={viscosity}:H={height}:U={top_velocity}"
         )
-        return spec, sp.sstr(sp.expand(profile)), (), structure_key
+        return (
+            spec,
+            sp.sstr(sp.expand(profile)),
+            _flow_steps(gradient, gradient_slope, viscosity, height, top_velocity),
+            structure_key,
+        )
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

@@ -6,10 +6,47 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
+
+
+def _simplicial_steps(
+    vertices: int,
+    edges: list[tuple[int, int]],
+    triangles: list[tuple[int, int, int]],
+) -> tuple[str, ...]:
+    boundary1, boundary2 = _boundary_matrices(vertices, edges, triangles)
+    rank1 = sp.Matrix(boundary1).rank() if edges else 0
+    rank2 = sp.Matrix(boundary2).rank() if triangles else 0
+    euler = vertices - len(edges) + len(triangles)
+    betti = [
+        vertices - rank1,
+        len(edges) - rank1 - rank2,
+        len(triangles) - rank2,
+    ]
+    return (
+        step_text(
+            "oriented_boundaries",
+            boundary_1_columns=[[[start, -1], [end, 1]] for start, end in edges],
+            boundary_2_columns=[
+                [
+                    [[first, second], 1],
+                    [[second, third], 1],
+                    [[first, third], -1],
+                ]
+                for first, second, third in triangles
+            ],
+        ),
+        step_text(
+            "homology_ranks",
+            rank_boundary_1=rank1,
+            rank_boundary_2=rank2,
+            euler_characteristic=euler,
+            betti_numbers=betti,
+        ),
+    )
 
 
 def _boundary_matrices(
@@ -123,7 +160,6 @@ class SimplicialComplexHomologyVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         vertices, edges, triangles = _parse_inputs(spec)
         candidate = parse_json_answer(candidate_answer)
         required = {
@@ -169,12 +205,15 @@ class SimplicialComplexHomologyVerifier(SpecVerifierBase):
             lambda value: sp.expand(value)
         ) != sp.zeros(vertices, len(triangles)):
             raise CandidateParseError("boundary composition is nonzero")
+        level, step_checks = verify_optional_steps(
+            steps, _simplicial_steps(vertices, edges, triangles)
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("boundary_matrices_verified", "euler_and_betti_verified"),
+            verification_level=level,
+            checks=("boundary_matrices_verified", "euler_and_betti_verified", *step_checks),
         )
 
     @staticmethod

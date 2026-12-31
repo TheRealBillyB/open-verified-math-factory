@@ -2,8 +2,9 @@
 
 **Date:** 2026-12-31
 **Status:** Phase 0 and Wave 1 complete; Wave 2 Batches 1–3 and L3 Upgrade
-Batch 1 reviewed; Wave 2 Batch 4, Depth Batches 1–6, and L3 Upgrade Batch 2
-implemented and pending external review.
+Batches 1–2 reviewed; Wave 2 Batch 4, Depth Batches 1–6, and L3 Upgrade Batch 3
+implemented and pending external review. The factory now has 350/350 variants
+(100%) verified at L3 with clean L2 fallback.
 
 ## Implemented
 
@@ -67,12 +68,14 @@ implemented and pending external review.
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 4044 tests pass.
-- `run_selftest(..., samples=1000, master_seed=42)`: all 42 L3 Upgrade Batch 2
-  variants pass generated-answer, mutant-answer, corrupted-step, and
-  extra-step checks (42,000 samples). Together with earlier batch validation,
-  all 350 registered variants now have 1,000-sample validation. L3 coverage is
-  303 of 350 variants.
+- pytest: 4603 tests pass, including the global 350/350 L3 and L2-fallback
+  regression.
+- `run_selftest(..., samples=1000, master_seed=42)`: all 47 final-batch L3
+  variants and both Legendre-expansion variants pass generated-answer,
+  mutant-answer, corrupted-step, and extra-step checks (49,000 samples), as do
+  the six pilot variants (6,000 samples). Together with earlier batch
+  validation, all 350 registered variants now have 1,000-sample validation.
+  L3 coverage is 350 of 350 variants (100%).
 - Single-worker and two-worker runs produce identical ordered IDs and splits.
 - Split assignment is stable across different master seeds, and combined shard
   validation finds no train/test structural overlap.
@@ -122,11 +125,21 @@ measure-preserving orbit lengths, and corrects finite-difference grammar. See
 
 ## L3 Upgrade Batch 2
 
-L3 Upgrade Batch 2 is implemented and pending independent review. It upgrades
+L3 Upgrade Batch 2 is implemented and independently reviewed. It upgrades
 21 more older L2-only families (42 variants) to canonical independently
 verified JSON solution steps while preserving all prompts, specs, answers,
 structure keys, and split assignments. Coverage rises from 261 to 303 of 350
 registered variants. See [L3_UPGRADE_BATCH2.md](L3_UPGRADE_BATCH2.md).
+
+## L3 Upgrade Batch 3
+
+L3 Upgrade Batch 3 is implemented and pending independent review. It upgrades
+the final 21 older L2-only families (47 variants), converts six original pilot
+families to canonical JSON steps, and adds a global L3/L2 regression over all
+350 variants. The factory now has 100% L3 coverage. The batch also replaces
+generic Legendre integration with direct exact polynomial integration while
+preserving byte-identical outputs. See
+[L3_UPGRADE_BATCH3.md](L3_UPGRADE_BATCH3.md).
 
 ## Depth Batch 6
 
@@ -248,6 +261,6 @@ sink and its 1M benchmark are documented in
 
 ## Next Engineering Step
 
-Pause for external review of L3 Upgrade Batch 2. After review, complete the
-final L3 Upgrade Batch 3 (303 to 350 of 350 variants), then run the
+Pause for external review of the 100%-L3 milestone. After review, proceed to
+`render_diagram(spec)` and the Hugging Face preset packager, followed by the
 10M-candidate memory/recovery benchmark and the first large release.

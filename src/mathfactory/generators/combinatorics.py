@@ -6,6 +6,7 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 
 @register_generator
@@ -35,8 +36,13 @@ class CombinationsGenerator:
             "answer_schema": {"kind": "exact_int", "minimum": 0},
         }
         steps = (
-            "The number of k-element subsets of an n-element set is C(n, k) = n!/(k!(n-k)!).",
-            f"C({n}, {k}) = {n}!/({k}!({n}-{k})!) = {answer}",
+            step_text(
+                "binomial_formula",
+                formula="C(n,k)=n!/(k!*(n-k)!)",
+                n=n,
+                k=k,
+            ),
+            step_text("binomial_evaluation", n=n, k=k, value=answer),
         )
         return spec, str(answer), steps, f"combinations:n={n}:k={k}"
 

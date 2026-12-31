@@ -31,6 +31,15 @@ def _exact_rational_text(value: sp.Expr) -> str:
     return fraction_text(Fraction(int(value.p), int(value.q)))
 
 
+def _integrate_polynomial_on_unit_interval(polynomial: sp.Poly) -> sp.Rational:
+    total = sp.Rational(0)
+    for powers, coefficient in polynomial.terms():
+        power = powers[0]
+        if power % 2 == 0:
+            total += coefficient * sp.Rational(2, power + 1)
+    return total
+
+
 def _expansion_coefficients(a: int, b: int, degree: int) -> list[Fraction]:
     x = sp.Symbol("x")
     polynomials = legendre_polynomials(degree)
@@ -86,9 +95,12 @@ class LegendreExpansionGenerator(L2SpecGenerator):
                 ]
             )
         target = sp.expand((a * x + b) ** degree)
+        target_polynomial = sp.Poly(target, x)
         projections = []
         for order, polynomial in enumerate(polynomials):
-            moment = sp.integrate(sp.expand(target * polynomial), (x, -1, 1))
+            moment = _integrate_polynomial_on_unit_interval(
+                target_polynomial * sp.Poly(polynomial, x)
+            )
             norm = sp.Rational(2, 2 * order + 1)
             coefficient = sp.simplify(moment / norm)
             projections.append(

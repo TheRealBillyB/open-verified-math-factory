@@ -8,6 +8,44 @@ import sympy as sp
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
+
+
+def _curvature_steps(
+    expression: sp.Expr,
+    point: tuple[int, int],
+) -> tuple[str, ...]:
+    x, y = sp.symbols("x y")
+    fx = sp.diff(expression, x)
+    fy = sp.diff(expression, y)
+    fxx = sp.diff(fx, x)
+    fxy = sp.diff(fx, y)
+    fyy = sp.diff(fy, y)
+    substitutions = {x: point[0], y: point[1]}
+    fx_value = sp.simplify(fx.subs(substitutions))
+    fy_value = sp.simplify(fy.subs(substitutions))
+    fxx_value = sp.simplify(fxx.subs(substitutions))
+    fxy_value = sp.simplify(fxy.subs(substitutions))
+    fyy_value = sp.simplify(fyy.subs(substitutions))
+    numerator = sp.simplify(fxx_value * fyy_value - fxy_value**2)
+    denominator = sp.simplify(1 + fx_value**2 + fy_value**2)
+    value = sp.simplify(numerator / denominator**2)
+    return (
+        step_text(
+            "local_derivatives",
+            fx=sp.sstr(fx_value),
+            fy=sp.sstr(fy_value),
+            fxx=sp.sstr(fxx_value),
+            fxy=sp.sstr(fxy_value),
+            fyy=sp.sstr(fyy_value),
+        ),
+        step_text(
+            "curvature_formula",
+            numerator=sp.sstr(numerator),
+            denominator=sp.sstr(denominator),
+            value=_fraction_text(value),
+        ),
+    )
 
 
 def _fraction_text(value: sp.Expr) -> str:
@@ -67,7 +105,7 @@ class GraphGaussianCurvatureGenerator:
             "answer_schema": {"kind": "exact_rational"},
         }
         structure_key = f"graph_gaussian_curvature:f={sp.sstr(expression)}:point={point}"
-        return spec, _fraction_text(value), (), structure_key
+        return spec, _fraction_text(value), _curvature_steps(expression, point), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

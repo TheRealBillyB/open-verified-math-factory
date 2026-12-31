@@ -7,7 +7,6 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
@@ -342,6 +341,34 @@ class ResidueTrigIntegralVerifier(SpecVerifierBase):
         return offset, amplitude, pole_order
 
 
+def _gauss_bonnet_steps(
+    vertices: int,
+    edges: int,
+    faces: int,
+    curvature: sp.Expr,
+) -> tuple[str, ...]:
+    euler = vertices - edges + faces
+    genus = (2 - euler) // 2
+    area = sp.simplify(2 * sp.pi * euler / curvature)
+    return (
+        step_text(
+            "euler_genus",
+            vertices=vertices,
+            edges=edges,
+            faces=faces,
+            euler=euler,
+            genus=genus,
+            betti_numbers=[1, 2 * genus, 1],
+        ),
+        step_text(
+            "gauss_bonnet_area",
+            formula="2*pi*euler/K",
+            curvature=sp.sstr(curvature),
+            area=sp.sstr(area),
+        ),
+    )
+
+
 @register_verifier
 class GaussBonnetBridgeVerifier(SpecVerifierBase):
     verifier_id = "msc53_55_gauss_bonnet_verifier_v1"
@@ -352,7 +379,6 @@ class GaussBonnetBridgeVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         vertices, edges, faces, curvature = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -403,12 +429,14 @@ class GaussBonnetBridgeVerifier(SpecVerifierBase):
         }
         if supplied != expected:
             raise CandidateParseError("candidate has incorrect surface invariants")
+        expected_steps = _gauss_bonnet_steps(vertices, edges, faces, curvature)
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("gauss_bonnet_area_verified", "euler_genus_betti_verified"),
+            verification_level=level,
+            checks=("gauss_bonnet_area_verified", "euler_genus_betti_verified", *step_checks),
         )
 
     @staticmethod

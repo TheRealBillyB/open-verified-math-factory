@@ -8,6 +8,43 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
+
+
+def _linear_program_steps(
+    a: int,
+    b: int,
+    c: int,
+    p: int,
+    q: int,
+) -> tuple[str, ...]:
+    vertices = [
+        (Fraction(0), Fraction(0)),
+        (Fraction(c, a), Fraction(0)),
+        (Fraction(0), Fraction(c, b)),
+    ]
+    values = [p * x + q * y for x, y in vertices]
+    best_index = max(range(len(vertices)), key=lambda index: values[index])
+    x, y = vertices[best_index]
+    return (
+        step_text(
+            "feasible_vertices",
+            vertices=[
+                {
+                    "x": str(vertex_x),
+                    "y": str(vertex_y),
+                    "objective": str(value),
+                }
+                for (vertex_x, vertex_y), value in zip(vertices, values, strict=True)
+            ],
+        ),
+        step_text(
+            "optimal_vertex",
+            x=str(x),
+            y=str(y),
+            objective=str(values[best_index]),
+        ),
+    )
 
 
 def linear_program_structure_key(a: int, b: int, c: int, p: int, q: int) -> str:
@@ -74,7 +111,7 @@ class LinearProgramGenerator:
             separators=(",", ":"),
         )
         structure_key = linear_program_structure_key(a, b, c, p, q)
-        return spec, answer, (), structure_key
+        return spec, answer, _linear_program_steps(a, b, c, p, q), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

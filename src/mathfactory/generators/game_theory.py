@@ -6,6 +6,28 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
+
+
+def _game_steps(matrix: list[list[int]]) -> tuple[str, ...]:
+    row_minima = [min(row) for row in matrix]
+    column_maxima = [max(matrix[row][column] for row in range(2)) for column in range(2)]
+    value = max(row_minima)
+    return (
+        step_text(
+            "row_minima_column_maxima",
+            row_minima=row_minima,
+            column_maxima=column_maxima,
+            maximin=value,
+            minimax=min(column_maxima),
+        ),
+        step_text(
+            "saddle_point",
+            value=value,
+            row=row_minima.index(value),
+            column=column_maxima.index(value),
+        ),
+    )
 
 
 @register_generator
@@ -65,7 +87,7 @@ class ZeroSumGameGenerator:
             separators=(",", ":"),
         )
         structure_key = f"zero_sum_saddle:matrix={tuple(tuple(row) for row in matrix)}"
-        return spec, answer, (), structure_key
+        return spec, answer, _game_steps(matrix), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         matrix = spec["inputs"]["payoff"]

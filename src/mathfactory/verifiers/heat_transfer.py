@@ -4,11 +4,49 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
-from .wave2_common import fraction_value
+from .wave2_common import fraction_text, fraction_value
+
+
+def _conduction_steps(
+    layers: list[list[int]],
+    left: int,
+    right: int,
+) -> tuple[str, ...]:
+    resistances = [Fraction(thickness, conductivity) for thickness, conductivity in layers]
+    total_resistance = sum(resistances, Fraction(0))
+    flux = (left - right) / total_resistance
+    cumulative = Fraction(0)
+    interfaces = []
+    for resistance in resistances[:-1]:
+        cumulative += resistance
+        interfaces.append(left - flux * cumulative)
+    return (
+        step_text(
+            "thermal_resistances",
+            layers=[
+                {
+                    "layer": list(layer),
+                    "resistance": fraction_text(resistance),
+                }
+                for layer, resistance in zip(layers, resistances, strict=True)
+            ],
+            total=fraction_text(total_resistance),
+        ),
+        step_text(
+            "heat_flux",
+            temperature_difference=left - right,
+            resistance=fraction_text(total_resistance),
+            flux=fraction_text(flux),
+        ),
+        step_text(
+            "interface_temperatures",
+            values=[fraction_text(value) for value in interfaces],
+        ),
+    )
 
 
 @register_verifier
@@ -21,7 +59,6 @@ class CompositeConductionVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         layers, left, right = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -50,12 +87,16 @@ class CompositeConductionVerifier(SpecVerifierBase):
             expected_interfaces.append(left - expected_flux * cumulative)
         if interfaces != expected_interfaces:
             raise CandidateParseError("incorrect interface temperatures")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _conduction_steps(layers, left, right),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("thermal_resistance_verified", "interface_temperatures_verified"),
+            verification_level=level,
+            checks=("thermal_resistance_verified", "interface_temperatures_verified", *step_checks),
         )
 
     @staticmethod

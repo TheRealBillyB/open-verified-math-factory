@@ -9,6 +9,7 @@ from sympy import Matrix
 from ..dedup import canonical_sympy_structure
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 
 @register_generator
@@ -48,8 +49,15 @@ class LinearSystemGenerator:
         rhs = matrix * solution
         answer = matrix_to_json(solution)
         steps = (
-            f"det(A) = {matrix.det()}; since it is nonzero, A x = b has a unique solution.",
-            f"A^(-1) b = {answer}",
+            step_text(
+                "determinant",
+                determinant=int(matrix.det()),
+                nonzero=True,
+            ),
+            step_text(
+                "inverse_solution",
+                solution=matrix_to_python(solution),
+            ),
         )
         spec = {
             "spec_version": 1,

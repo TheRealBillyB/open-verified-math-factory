@@ -6,6 +6,41 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
+
+
+def _newton_steps(
+    power: int,
+    radicand: int,
+    initial: int,
+    iterations: int,
+) -> tuple[str, ...]:
+    value = Fraction(initial)
+    rows = []
+    for index in range(iterations):
+        derivative = power * value ** (power - 1)
+        if derivative == 0:
+            raise ValueError("Newton derivative is zero")
+        next_value = value - (value**power - radicand) / derivative
+        rows.append(
+            {
+                "iteration": index + 1,
+                "value": str(value),
+                "derivative": str(derivative),
+                "next_value": str(next_value),
+            }
+        )
+        value = next_value
+    return (
+        step_text(
+            "newton_recurrence",
+            power=power,
+            radicand=radicand,
+            initial=initial,
+            iterations=iterations,
+        ),
+        step_text("newton_iterates", iterations=rows, result=str(value)),
+    )
 
 
 def _newton_iterate(power: int, radicand: int, initial: int, iterations: int) -> Fraction:
@@ -58,7 +93,7 @@ class NewtonIterationGenerator:
             f"newton_iteration:power={power}:radicand={radicand}"
             f":initial={initial}:iterations={iterations}"
         )
-        return spec, str(result), (), structure_key
+        return spec, str(result), _newton_steps(power, radicand, initial, iterations), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

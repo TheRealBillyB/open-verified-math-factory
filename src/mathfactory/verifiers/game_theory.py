@@ -3,10 +3,31 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
+
+
+def _game_steps(matrix: list[list[int]]) -> tuple[str, ...]:
+    row_minima = [min(row) for row in matrix]
+    column_maxima = [max(matrix[row][column] for row in range(2)) for column in range(2)]
+    value = max(row_minima)
+    return (
+        step_text(
+            "row_minima_column_maxima",
+            row_minima=row_minima,
+            column_maxima=column_maxima,
+            maximin=value,
+            minimax=min(column_maxima),
+        ),
+        step_text(
+            "saddle_point",
+            value=value,
+            row=row_minima.index(value),
+            column=column_maxima.index(value),
+        ),
+    )
 
 
 @register_verifier
@@ -19,7 +40,6 @@ class ZeroSumGameVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         matrix = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -48,13 +68,13 @@ class ZeroSumGameVerifier(SpecVerifierBase):
             raise CandidateParseError("candidate is not a saddle point")
         if row_minima[row] != value or column_maxima[column] != value:
             raise CandidateParseError("candidate strategies are not optimal")
-
+        level, step_checks = verify_optional_steps(steps, _game_steps(matrix))
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("saddle_exists", "candidate_saddle_verified"),
+            verification_level=level,
+            checks=("saddle_exists", "candidate_saddle_verified", *step_checks),
         )
 
     @staticmethod

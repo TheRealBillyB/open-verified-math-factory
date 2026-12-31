@@ -6,6 +6,25 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
+
+
+def _surface_steps(vertices: int, edges: int, faces: int, genus: int) -> tuple[str, ...]:
+    euler = vertices - edges + faces
+    return (
+        step_text(
+            "euler_characteristic",
+            vertices=vertices,
+            edges=edges,
+            faces=faces,
+            value=euler,
+        ),
+        step_text(
+            "genus_betti",
+            genus=genus,
+            betti_numbers=[1, 2 * genus, 1],
+        ),
+    )
 
 
 @register_generator
@@ -56,7 +75,7 @@ class TriangulatedSurfaceGenerator:
             separators=(",", ":"),
         )
         structure_key = f"triangulated_surface:V={vertices}:E={edges}:F={faces}"
-        return spec, answer, (), structure_key
+        return spec, answer, _surface_steps(vertices, edges, faces, genus), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

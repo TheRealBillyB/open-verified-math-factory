@@ -7,7 +7,27 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, fraction_text
+
+
+def _normal_mode_steps(
+    mass: sp.Matrix,
+    stiffness: sp.Matrix,
+    frequencies: list[int],
+) -> tuple[str, ...]:
+    symbol = sp.Symbol("lambda")
+    polynomial = sp.Poly((stiffness - symbol * mass).det(), symbol)
+    return (
+        step_text(
+            "generalized_characteristic_polynomial",
+            polynomial=sp.sstr(polynomial.as_expr()),
+        ),
+        step_text(
+            "normal_mode_frequencies",
+            frequencies=[fraction_text(value) for value in frequencies],
+        ),
+    )
 
 
 def _matrix_data(matrix: sp.Matrix) -> list[list[int]]:
@@ -65,7 +85,7 @@ class NormalModeFrequenciesGenerator(L2SpecGenerator):
             f"normal_modes:M={tuple(tuple(row) for row in _matrix_data(mass))}"
             f":K={tuple(tuple(row) for row in _matrix_data(stiffness))}"
         )
-        return spec, answer, (), structure_key
+        return spec, answer, _normal_mode_steps(mass, stiffness, frequencies), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

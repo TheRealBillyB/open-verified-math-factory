@@ -8,6 +8,7 @@ import sympy as sp
 from ..dedup import canonical_sympy_structure
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 
 @register_generator
@@ -51,8 +52,8 @@ class PolynomialDerivativeGenerator:
             "answer_schema": {"kind": "sympy_expr", "variable": "x"},
         }
         steps = (
-            f"f(x) = {expression_text}",
-            f"Differentiate term by term: f'(x) = {derivative_text}",
+            step_text("function", expression=expression_text),
+            step_text("differentiate", derivative=derivative_text),
         )
         structure_key = f"polynomial_derivative:{canonical_sympy_structure(expression)}"
         return spec, derivative_text, steps, structure_key

@@ -17,11 +17,11 @@ from ..verification import (
     problem_fingerprint,
     steps_fingerprint,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 _PROBLEM_PREFIX = "Differentiate f(x) = "
 _PROBLEM_SUFFIX = " with respect to x."
-_STEP_PREFIX = "Differentiate term by term: f'(x) = "
 
 
 @register_verifier
@@ -169,16 +169,14 @@ class PolynomialDerivativeVerifier(SpecVerifierBase):
         expression: sp.Expr,
         expected: sp.Expr,
     ) -> None:
-        if len(steps) != 2:
-            raise CandidateParseError("expected exactly two verified derivation steps")
-        if not steps[0].startswith("f(x) = "):
-            raise CandidateParseError("malformed function restatement step")
-        restated = parse_sympy_expression(steps[0].removeprefix("f(x) = "))
-        if not expressions_equivalent(restated, expression):
-            raise CandidateParseError("function restatement changes the problem")
-
-        if not steps[1].startswith(_STEP_PREFIX):
-            raise CandidateParseError("malformed differentiation step")
-        stated_derivative = parse_sympy_expression(steps[1][len(_STEP_PREFIX) :])
-        if not expressions_equivalent(stated_derivative, expected):
-            raise CandidateParseError("incorrect derivative in derivation steps")
+        expected_steps = (
+            step_text(
+                "function",
+                expression=sp.sstr(sp.expand(sp.simplify(expression))),
+            ),
+            step_text(
+                "differentiate",
+                derivative=sp.sstr(sp.expand(sp.simplify(expected))),
+            ),
+        )
+        verify_optional_steps(steps, expected_steps)

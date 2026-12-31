@@ -5,11 +5,90 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
-from .wave2_common import fraction_value
+from .wave2_common import fraction_text, fraction_value
+
+
+def _point_text(point: tuple[Fraction, ...]) -> list[str]:
+    return [fraction_text(value) for value in point]
+
+
+def _population_steps(
+    model: str,
+    parameters: dict[str, int],
+    points: list[tuple[Fraction, ...]],
+    stability: list[str],
+) -> tuple[str, ...]:
+    if model == "logistic_harvesting":
+        growth = parameters["growth"]
+        capacity = parameters["carrying_capacity"]
+        harvest = parameters["harvest"]
+        discriminant = growth * growth * capacity * capacity - 4 * growth * harvest * capacity
+        details = {"discriminant": discriminant}
+        jacobian = []
+        for point, label in zip(points, stability, strict=True):
+            derivative = growth * (capacity - 2 * point[0]) / capacity
+            jacobian.append(
+                {
+                    "point": _point_text(point),
+                    "derivative": fraction_text(derivative),
+                    "stability": label,
+                }
+            )
+    elif model == "lotka_volterra":
+        alpha = parameters["alpha"]
+        beta = parameters["beta"]
+        gamma = parameters["gamma"]
+        delta = parameters["delta"]
+        details = {
+            "positive_equilibrium": [
+                fraction_text(Fraction(gamma, delta)),
+                fraction_text(Fraction(alpha, beta)),
+            ]
+        }
+        jacobian = []
+        for point, label in zip(points, stability, strict=True):
+            at_origin = point == (Fraction(0), Fraction(0))
+            jacobian.append(
+                {
+                    "point": _point_text(point),
+                    "trace": alpha - gamma if at_origin else 0,
+                    "determinant": -alpha * gamma if at_origin else alpha * gamma,
+                    "stability": label,
+                }
+            )
+    else:
+        mu = parameters["mu"]
+        beta = parameters["beta"]
+        gamma = parameters["gamma"]
+        population = parameters["population"]
+        transmission_sum = mu + gamma
+        details = {
+            "transmission_sum": transmission_sum,
+            "beta_population": beta * population,
+            "endemic_susceptible": fraction_text(Fraction(transmission_sum, beta)),
+        }
+        threshold = beta * population - transmission_sum
+        jacobian = [
+            {
+                "point": _point_text(point),
+                "threshold": threshold,
+                "stability": label,
+            }
+            for point, label in zip(points, stability, strict=True)
+        ]
+    return (
+        step_text(
+            "equilibrium_solve",
+            model=model,
+            details=details,
+            equilibria=[_point_text(point) for point in points],
+        ),
+        step_text("jacobian_stability", entries=jacobian),
+    )
 
 
 def _stability(value: Fraction) -> str:
@@ -47,7 +126,6 @@ class PopulationEquilibriaVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         model, parameters = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -132,12 +210,19 @@ class PopulationEquilibriaVerifier(SpecVerifierBase):
             _canonical_stability(value, model) for value in expected_stability
         ]:
             raise CandidateParseError("incorrect stability classification")
+        expected_steps = _population_steps(
+            model,
+            parameters,
+            expected_points,
+            expected_stability,
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("equilibria_verified", "jacobian_stability_verified"),
+            verification_level=level,
+            checks=("equilibria_verified", "jacobian_stability_verified", *step_checks),
         )
 
     @staticmethod

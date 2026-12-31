@@ -6,7 +6,46 @@ from fractions import Fraction
 from typing import Any
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, fraction_text
+
+
+def _conduction_steps(
+    layers: list[list[int]],
+    left: int,
+    right: int,
+) -> tuple[str, ...]:
+    resistances = [Fraction(thickness, conductivity) for thickness, conductivity in layers]
+    total_resistance = sum(resistances, Fraction(0))
+    flux = (left - right) / total_resistance
+    cumulative = Fraction(0)
+    interfaces = []
+    for resistance in resistances[:-1]:
+        cumulative += resistance
+        interfaces.append(left - flux * cumulative)
+    return (
+        step_text(
+            "thermal_resistances",
+            layers=[
+                {
+                    "layer": list(layer),
+                    "resistance": fraction_text(resistance),
+                }
+                for layer, resistance in zip(layers, resistances, strict=True)
+            ],
+            total=fraction_text(total_resistance),
+        ),
+        step_text(
+            "heat_flux",
+            temperature_difference=left - right,
+            resistance=fraction_text(total_resistance),
+            flux=fraction_text(flux),
+        ),
+        step_text(
+            "interface_temperatures",
+            values=[fraction_text(value) for value in interfaces],
+        ),
+    )
 
 
 @register_generator
@@ -68,7 +107,7 @@ class CompositeConductionGenerator(L2SpecGenerator):
             f"composite_conduction:layers={tuple(tuple(layer) for layer in layers)}"
             f":temperatures={(left, right)}"
         )
-        return spec, answer, (), structure_key
+        return spec, answer, _conduction_steps(layers, left, right), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

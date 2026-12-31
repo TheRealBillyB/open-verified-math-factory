@@ -6,7 +6,62 @@ from fractions import Fraction
 from typing import Any
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, fraction_text
+
+
+def _lorentz_steps(
+    beta: Fraction,
+    velocity: Fraction,
+    event: tuple[int, int],
+    boost_count: int,
+    gamma: Fraction,
+    velocity_gamma: Fraction,
+) -> tuple[str, ...]:
+    boosted_dt = Fraction(event[0])
+    boosted_dx = Fraction(event[1])
+    added_velocity = Fraction(0)
+    rows = []
+    for index in range(boost_count):
+        current_beta, current_gamma = (
+            (beta, gamma) if index % 2 == 0 else (velocity, velocity_gamma)
+        )
+        boosted_dt, boosted_dx = _apply_boost(
+            boosted_dt,
+            boosted_dx,
+            current_beta,
+            current_gamma,
+        )
+        added_velocity = (
+            current_beta
+            if index == 0
+            else (added_velocity + current_beta) / (1 + added_velocity * current_beta)
+        )
+        rows.append(
+            {
+                "boost": index + 1,
+                "beta": fraction_text(current_beta),
+                "gamma": fraction_text(current_gamma),
+                "dt": fraction_text(boosted_dt),
+                "dx": fraction_text(boosted_dx),
+                "added_velocity": fraction_text(added_velocity),
+            }
+        )
+    return (
+        step_text(
+            "lorentz_factors",
+            beta=fraction_text(beta),
+            gamma=fraction_text(gamma),
+            velocity=fraction_text(velocity),
+            velocity_gamma=fraction_text(velocity_gamma),
+        ),
+        step_text("boost_sequence", boosts=rows),
+        step_text(
+            "invariant_interval",
+            value=str(event[0] * event[0] - event[1] * event[1]),
+        ),
+    )
+
 
 _TRIPLES = (
     (3, 4, 5),
@@ -117,7 +172,12 @@ class LorentzBoostGenerator(L2SpecGenerator):
             f"lorentz_boost:beta={(p, q)}:velocity={(v_num, v_den)}"
             f":event={(dt_int, dx_int)}:count={boost_count}"
         )
-        return spec, answer, (), structure_key
+        return (
+            spec,
+            answer,
+            _lorentz_steps(beta, velocity, (dt_int, dx_int), boost_count, gamma, gamma_v),
+            structure_key,
+        )
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

@@ -6,7 +6,6 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
@@ -124,6 +123,39 @@ class ControllabilityVerifier(SpecVerifierBase):
         return sp.Matrix(raw_a), sp.Matrix(raw_b)
 
 
+def _bayes_steps(prior: list[int], likelihood: list[int]) -> tuple[str, ...]:
+    weights = [
+        prior_value * likelihood_value
+        for prior_value, likelihood_value in zip(prior, likelihood, strict=True)
+    ]
+    total = sum(weights)
+    posterior = [Fraction(weight, total) for weight in weights]
+    return (
+        step_text(
+            "unnormalized_posterior_weights",
+            hypotheses=[
+                {
+                    "prior": prior_value,
+                    "likelihood": likelihood_value,
+                    "weight": weight,
+                }
+                for prior_value, likelihood_value, weight in zip(
+                    prior,
+                    likelihood,
+                    weights,
+                    strict=True,
+                )
+            ],
+            total=total,
+        ),
+        step_text(
+            "posterior_normalization",
+            posterior=[str(value) for value in posterior],
+            total_probability=str(sum(posterior, Fraction(0))),
+        ),
+    )
+
+
 @register_verifier
 class BayesianPosteriorVerifier(SpecVerifierBase):
     verifier_id = "msc60_62_bayes_posterior_verifier_v1"
@@ -134,7 +166,6 @@ class BayesianPosteriorVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         prior, likelihood = self._parse_spec(spec)
         raw_posterior = parse_json_answer(candidate_answer)
         if not isinstance(raw_posterior, list) or len(raw_posterior) != len(prior):
@@ -153,13 +184,13 @@ class BayesianPosteriorVerifier(SpecVerifierBase):
         for index, value in enumerate(posterior):
             if value * total != weights[index]:
                 raise CandidateParseError("posterior does not satisfy Bayes' rule")
-
+        level, step_checks = verify_optional_steps(steps, _bayes_steps(prior, likelihood))
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("posterior_normalized", "bayes_rule_satisfied"),
+            verification_level=level,
+            checks=("posterior_normalized", "bayes_rule_satisfied", *step_checks),
         )
 
     @staticmethod

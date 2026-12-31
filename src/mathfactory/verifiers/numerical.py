@@ -4,10 +4,44 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_exact_rational
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
+
+
+def _newton_steps(
+    power: int,
+    radicand: int,
+    initial: int,
+    iterations: int,
+) -> tuple[str, ...]:
+    value = Fraction(initial)
+    rows = []
+    for index in range(iterations):
+        derivative = power * value ** (power - 1)
+        if derivative == 0:
+            raise CandidateParseError("Newton derivative is zero")
+        next_value = value - (value**power - radicand) / derivative
+        rows.append(
+            {
+                "iteration": index + 1,
+                "value": str(value),
+                "derivative": str(derivative),
+                "next_value": str(next_value),
+            }
+        )
+        value = next_value
+    return (
+        step_text(
+            "newton_recurrence",
+            power=power,
+            radicand=radicand,
+            initial=initial,
+            iterations=iterations,
+        ),
+        step_text("newton_iterates", iterations=rows, result=str(value)),
+    )
 
 
 @register_verifier
@@ -20,7 +54,6 @@ class NewtonIterationVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         power, radicand, initial, iterations = self._parse_spec(spec)
         candidate = parse_exact_rational(candidate_answer)
         value = Fraction(initial)
@@ -31,12 +64,15 @@ class NewtonIterationVerifier(SpecVerifierBase):
             value -= (value**power - radicand) / derivative
         if candidate != value:
             raise CandidateParseError("candidate does not match the Newton iterates")
+        level, step_checks = verify_optional_steps(
+            steps, _newton_steps(power, radicand, initial, iterations)
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("newton_recurrence_verified", "exact_arithmetic_used"),
+            verification_level=level,
+            checks=("newton_recurrence_verified", "exact_arithmetic_used", *step_checks),
         )
 
     @staticmethod

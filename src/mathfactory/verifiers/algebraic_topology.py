@@ -3,10 +3,33 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
+
+
+def _surface_steps(
+    vertices: int,
+    edges: int,
+    faces: int,
+    euler: int,
+    genus: int,
+) -> tuple[str, ...]:
+    return (
+        step_text(
+            "euler_characteristic",
+            vertices=vertices,
+            edges=edges,
+            faces=faces,
+            value=euler,
+        ),
+        step_text(
+            "genus_betti",
+            genus=genus,
+            betti_numbers=[1, 2 * genus, 1],
+        ),
+    )
 
 
 @register_verifier
@@ -19,7 +42,6 @@ class TriangulatedSurfaceVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         vertices, edges, faces = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -55,12 +77,16 @@ class TriangulatedSurfaceVerifier(SpecVerifierBase):
         }
         if candidate != expected:
             raise CandidateParseError("candidate has incorrect surface invariants")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _surface_steps(vertices, edges, faces, euler, genus),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("triangulation_checked", "euler_genus_betti_verified"),
+            verification_level=level,
+            checks=("triangulation_checked", "euler_genus_betti_verified", *step_checks),
         )
 
     @staticmethod

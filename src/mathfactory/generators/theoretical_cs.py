@@ -6,7 +6,31 @@ import random
 from typing import Any
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator
+
+
+def _circuit_steps(
+    variables: int,
+    circuits: list[dict[str, Any]],
+) -> tuple[str, ...]:
+    first, second = circuits
+    rows = []
+    counterexample = None
+    for assignment in itertools.product((0, 1), repeat=variables):
+        first_value = _evaluate(first, assignment)
+        second_value = _evaluate(second, assignment)
+        rows.append(f"{''.join(str(bit) for bit in assignment)}:{first_value}:{second_value}")
+        if counterexample is None and first_value != second_value:
+            counterexample = list(assignment)
+    return (
+        step_text("truth_table", variables=variables, rows=rows),
+        step_text(
+            "equivalence_result",
+            equivalent=counterexample is None,
+            counterexample=counterexample,
+        ),
+    )
 
 
 def _evaluate(circuit: dict[str, Any], assignment: tuple[int, ...]) -> int:
@@ -190,7 +214,7 @@ class CircuitEquivalenceGenerator(L2SpecGenerator):
             f"circuit_equivalence:variables={variables}"
             f":circuits={json.dumps(circuits, sort_keys=True, separators=(',', ':'))}"
         )
-        return spec, answer, (), structure_key
+        return spec, answer, _circuit_steps(variables, circuits), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
