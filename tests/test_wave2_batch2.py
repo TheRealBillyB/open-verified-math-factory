@@ -358,5 +358,5 @@ def test_variable_integer_exponent_parser_extension() -> None:
 
 def test_wave2_batch2_registry_contains_all_new_generators() -> None:
     registered = set(generator_ids())
-    assert len(registered) == 320
+    assert len(registered) == 350
     assert set(_all_generator_ids()).issubset(registered)

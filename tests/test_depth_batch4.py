@@ -242,10 +242,10 @@ def test_depth_batch4_prompts_avoid_raw_json_and_mode_spoilers(
 
 def test_depth_batch4_registry_counts() -> None:
     registered = set(generator_ids())
-    assert len(registered) == 320
+    assert len(registered) == 350
     assert set(_all_generator_ids()).issubset(registered)
-    assert len({create_generator(gid).structure_family for gid in registered}) == 156
-    assert len({code[:3] for gid in registered for code in create_generator(gid).msc_codes}) == 135
+    assert len({create_generator(gid).structure_family for gid in registered}) == 171
+    assert len({code[:3] for gid in registered for code in create_generator(gid).msc_codes}) == 150
 
 
 def test_concentration_word_prompt_interpolates_deviation() -> None:

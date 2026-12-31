@@ -460,5 +460,5 @@ def test_batch3_verifier_robustness_regressions() -> None:
 
 def test_wave2_batch3_registry_contains_all_new_generators() -> None:
     registered = set(generator_ids())
-    assert len(registered) == 320
+    assert len(registered) == 350
     assert set(_all_new_generator_ids()).issubset(registered)

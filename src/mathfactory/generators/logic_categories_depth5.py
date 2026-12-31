@@ -68,18 +68,18 @@ _HEYTING_OUTPUT = (
 _CATEGORY_OUTPUT = (
     "Return a JSON object with exactly the keys compositions, "
     "morphism_classes, initial_objects, terminal_objects, and pullbacks. "
-    "compositions contains one record for every ordered pair (f,g) with "
-    "codomain(f) = domain(g), iterating f in the stated morphism order and then "
-    "g in that order, and including identities. Each record has keys f, g, and "
-    "composite, where composite is the image list of g after f, aligned with "
-    "the listed element order of domain(f). morphism_classes records name, "
-    "monic, epic, and iso for every morphism in input order; in this "
-    "finite-set category monic means injective, epic means surjective, and iso "
-    "means bijective. initial_objects lists objects with no elements, and "
-    "terminal_objects lists objects with exactly one element. pullbacks follows "
-    "the query order, with each record containing f, g, pairs, and cardinality. "
-    "Here pairs lists every [x,y] with f(x) = g(y), sorted lexicographically by "
-    "the displayed element order, and cardinality is the number of such pairs."
+    "compositions contains one record for each queried pair (f,g) in "
+    "composition_queries, in the stated query order, and including identities when "
+    "queried. Each record has keys f, g, and composite, where composite is the "
+    "image list of g after f, aligned with the listed element order of domain(f). "
+    "morphism_classes records name, monic, epic, and iso for every morphism in "
+    "input order; in this finite-set category monic means injective, epic means "
+    "surjective, and iso means bijective. initial_objects lists objects with no "
+    "elements, and terminal_objects lists objects with exactly one element. "
+    "pullbacks follows the query order, with each record containing f, g, pairs, "
+    "and cardinality. Here pairs lists every [x,y] with f(x) = g(y), sorted "
+    "lexicographically by the displayed element order, and cardinality is the "
+    "number of such pairs."
 )
 
 
@@ -587,6 +587,7 @@ def _category_analysis(
     objects: list[dict[str, Any]],
     morphisms: list[dict[str, Any]],
     pullback_queries: list[list[str]],
+    composition_queries: list[list[str]],
 ) -> tuple[dict[str, Any], tuple[str, ...]]:
     object_by_name = {obj["name"]: obj for obj in objects}
     morphism_by_name = {morphism["name"]: morphism for morphism in morphisms}
@@ -601,16 +602,18 @@ def _category_analysis(
     morphism_by_name = {morphism["name"]: morphism for morphism in morphisms}
 
     compositions: list[dict[str, Any]] = []
-    for first in morphisms:
-        for second in morphisms:
-            if first["codomain"] == second["domain"]:
-                compositions.append(
-                    {
-                        "f": first["name"],
-                        "g": second["name"],
-                        "composite": _category_compose(first, second),
-                    }
-                )
+    for first_name, second_name in composition_queries:
+        first = morphism_by_name[first_name]
+        second = morphism_by_name[second_name]
+        if first["codomain"] != second["domain"]:
+            raise ValueError("composition query has incompatible domain/codomain")
+        compositions.append(
+            {
+                "f": first_name,
+                "g": second_name,
+                "composite": _category_compose(first, second),
+            }
+        )
 
     morphism_classes: list[dict[str, Any]] = []
     for target in morphisms:
@@ -802,6 +805,14 @@ def _category_inputs(
     candidates = [
         [first, second] for names in by_codomain.values() for first in names for second in names
     ]
+    composable = [
+        [first["name"], second["name"]]
+        for first in morphisms
+        for second in morphisms
+        if first["codomain"] == second["domain"]
+    ]
+    composition_count = min(len(composable), rng.randint(6, 8))
+    composition_queries = rng.sample(composable, composition_count)
     query_limit = min(len(candidates), 2 + difficulty // 2)
     queries: list[list[str]] = []
 
@@ -832,6 +843,7 @@ def _category_inputs(
         "objects": objects,
         "morphisms": morphisms,
         "pullback_queries": queries,
+        "composition_queries": composition_queries,
     }
 
 
@@ -862,6 +874,9 @@ def _category_problem_text(
         for morphism in morphisms
     )
     query_text = ", ".join(f"({first},{second})" for first, second in inputs["pullback_queries"])
+    composition_text = ", ".join(
+        f"({first},{second})" for first, second in inputs["composition_queries"]
+    )
     if word:
         opening = (
             "A data-processing system consists of finite datasets and "
@@ -880,10 +895,10 @@ def _category_problem_text(
         )
     return (
         opening + "Composition records use the convention that (f,g) means first apply "
-        "f and then apply g. For the pullback queries "
-        f"{query_text}, compute the complete composition table, the categorical "
-        "morphism classifications, the universal objects, and the fibered "
-        f"products. {_CATEGORY_OUTPUT}"
+        f"f and then apply g. For the composition queries {composition_text}, "
+        "compute the composite of each queried pair; for the pullback queries "
+        f"{query_text}, compute the categorical morphism classifications, "
+        f"universal objects, and fibered products. {_CATEGORY_OUTPUT}"
     )
 
 
@@ -1045,6 +1060,7 @@ class FiniteCategoryGenerator(L3SpecGenerator):
             inputs["objects"],
             inputs["morphisms"],
             inputs["pullback_queries"],
+            inputs["composition_queries"],
         )
         structure_key = "finite_category:" + json_answer(inputs)
         return spec, json_answer(answer), steps, structure_key

@@ -194,6 +194,12 @@ def test_depth5_finite_category_known_functions() -> None:
                 "objects": objects,
                 "morphisms": morphisms,
                 "pullback_queries": [["p0", "p1"], ["u_B", "u_B"]],
+                "composition_queries": [
+                    ["p0", "u_B"],
+                    ["u_B", "p1"],
+                    ["swap", "swap"],
+                    ["id_A", "p0"],
+                ],
             },
         }
     )

@@ -779,7 +779,7 @@ def _reflection_isometry_word(spec: dict[str, Any]) -> str:
     return (
         f"{setting} rotates a sample about its {axis}, using cosine "
         f"{leg_a}/{hypotenuse} and sine {leg_b}/{hypotenuse}, then reflects it "
-        "across the line or plane with unit-normal direction "
+        "across the line or plane with normal vector "
         f"n = {_integer_list_text(normal)}. The reflection is "
         "H = I - 2 n n^T/(n.n), and the complete motion is M = H R. Track the "
         f"points {_matrix_text(points)} through the complete motion, report the "

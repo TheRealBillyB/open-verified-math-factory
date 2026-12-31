@@ -203,6 +203,11 @@ def load_builtin_plugins() -> None:
         "mathfactory.verifiers.groups_inequalities_geometry_depth5",
         "mathfactory.verifiers.dynamics_pde_depth5",
         "mathfactory.verifiers.applications_algorithms_depth5",
+        "mathfactory.verifiers.number_polynomials_depth6",
+        "mathfactory.verifiers.affine_measure_delay_depth6",
+        "mathfactory.verifiers.series_operators_depth6",
+        "mathfactory.verifiers.projective_metric_elliptic_depth6",
+        "mathfactory.verifiers.taylor_hamiltonian_depth6",
         "mathfactory.generators.linear_algebra",
         "mathfactory.generators.combinatorics",
         "mathfactory.generators.calculus",
@@ -300,6 +305,11 @@ def load_builtin_plugins() -> None:
         "mathfactory.generators.groups_inequalities_geometry_depth5",
         "mathfactory.generators.dynamics_pde_depth5",
         "mathfactory.generators.applications_algorithms_depth5",
+        "mathfactory.generators.number_polynomials_depth6",
+        "mathfactory.generators.affine_measure_delay_depth6",
+        "mathfactory.generators.series_operators_depth6",
+        "mathfactory.generators.projective_metric_elliptic_depth6",
+        "mathfactory.generators.taylor_hamiltonian_depth6",
     ):
         importlib.import_module(module_name)
     _BUILTINS_LOADED = True

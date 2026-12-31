@@ -115,6 +115,7 @@ def test_finite_set_category_composition_classes_and_pullback() -> None:
                 {"name": "f", "domain": "A", "codomain": "B", "mapping": [0]},
             ],
             "pullback_queries": [["f", "f"]],
+            "composition_queries": [["id_A", "f"], ["f", "id_B"]],
         },
     )
     assert answer["initial_objects"] == []

@@ -621,6 +621,18 @@ def _orbit_answer(
     }
 
 
+def _map_steps(
+    rng: random.Random,
+    map_type: str,
+    difficulty: int,
+) -> int:
+    if map_type == "quadratic":
+        high = min(3, 1 + difficulty // 3)
+        return rng.randint(max(1, high - 1), high)
+    high = min(10, 3 + difficulty)
+    return rng.randint(max(1, high - 4), high)
+
+
 def _periodic_orbit_inputs(
     rng: random.Random,
     map_type: str,
@@ -687,9 +699,7 @@ def _periodic_orbit_inputs(
                 ratio = Fraction(3, 2)
             parameter = ratio + 1 + Fraction(1, 1) / ratio
             x0 = (1 + ratio) / (1 + ratio + ratio * ratio)
-    base_steps = min(3 + difficulty, 10)
-    steps = rng.randint(max(1, base_steps - 4), base_steps)
-    return parameter, x0, steps
+    return parameter, x0, _map_steps(rng, map_type, difficulty)
 
 
 def _nonperiodic_orbit_inputs(
@@ -699,8 +709,7 @@ def _nonperiodic_orbit_inputs(
 ) -> tuple[Fraction, Fraction, int]:
     parameter_denominator = min(24, 8 + difficulty)
     initial_denominator = parameter_denominator + 12
-    base_steps = min(3 + difficulty, 10)
-    steps = rng.randint(max(1, base_steps - 4), base_steps)
+    steps = _map_steps(rng, map_type, difficulty)
     for _ in range(128):
         if map_type == "tent":
             parameter = _random_fraction_between(

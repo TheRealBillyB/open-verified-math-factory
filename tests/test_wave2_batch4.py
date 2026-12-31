@@ -330,7 +330,7 @@ def test_surface_word_prompt_uses_orientation_words() -> None:
 
 def test_wave2_batch4_registry_and_msc_milestone() -> None:
     registered = set(generator_ids())
-    assert len(registered) == 320
+    assert len(registered) == 350
     assert set(_all_generator_ids()).issubset(registered)
     primaries = {create_generator(generator_id).msc_primary[:2] for generator_id in registered}
     expected = {
@@ -397,7 +397,7 @@ def test_wave2_batch4_registry_and_msc_milestone() -> None:
     }
     assert len(expected) == 60
     assert primaries == expected
-    assert len({create_generator(gid).structure_family for gid in registered}) == 156
+    assert len({create_generator(gid).structure_family for gid in registered}) == 171
 
 
 def test_wave2_batch4_verifiers_have_no_eval_or_sympify() -> None:

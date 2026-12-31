@@ -671,11 +671,44 @@ def _parse_category_spec(
         if first not in morphism_names or second not in morphism_names:
             raise CandidateParseError("pullback query references an unknown morphism")
         pullback_queries.append([first, second])
+    raw_composition_queries = inputs.get("composition_queries")
+    if not isinstance(raw_composition_queries, list) or not 1 <= len(raw_composition_queries) <= 12:
+        raise CandidateParseError("composition_queries must be a bounded nonempty list")
+    composition_queries: list[list[str]] = []
+    for query_index, raw_query in enumerate(raw_composition_queries):
+        if isinstance(raw_query, Mapping):
+            first = _safe_name(
+                raw_query.get("f"),
+                label=f"composition_queries[{query_index}].f",
+            )
+            second = _safe_name(
+                raw_query.get("g"),
+                label=f"composition_queries[{query_index}].g",
+            )
+        elif isinstance(raw_query, (list, tuple)) and len(raw_query) == 2:
+            first = _safe_name(
+                raw_query[0],
+                label=f"composition_queries[{query_index}][0]",
+            )
+            second = _safe_name(
+                raw_query[1],
+                label=f"composition_queries[{query_index}][1]",
+            )
+        else:
+            raise CandidateParseError(
+                f"composition_queries[{query_index}] must be a pair of morphisms"
+            )
+        if first not in morphism_names or second not in morphism_names:
+            raise CandidateParseError("composition query references an unknown morphism")
+        composition_queries.append([first, second])
     morphism_by_name = {morphism["name"]: morphism for morphism in morphisms}
     for first, second in pullback_queries:
         if morphism_by_name[first]["codomain"] != morphism_by_name[second]["codomain"]:
             raise CandidateParseError("pullback query morphisms must have a common codomain")
-    return objects, morphisms, pullback_queries
+    for first, second in composition_queries:
+        if morphism_by_name[first]["codomain"] != morphism_by_name[second]["domain"]:
+            raise CandidateParseError("composition query morphisms must be composable")
+    return objects, morphisms, pullback_queries, composition_queries
 
 
 def _category_compose(
@@ -737,6 +770,7 @@ def _category_derivation(
     objects: Sequence[Mapping[str, Any]],
     morphisms: Sequence[Mapping[str, Any]],
     pullback_queries: Sequence[Sequence[str]],
+    composition_queries: Sequence[Sequence[str]],
 ) -> tuple[dict[str, Any], tuple[str, ...]]:
     _validate_category(objects, morphisms)
     object_by_name = {obj["name"]: obj for obj in objects}
@@ -748,15 +782,19 @@ def _category_derivation(
         for second in morphisms:
             if first["codomain"] != second["domain"]:
                 continue
-            composite = _category_compose(first, second, object_by_name)
-            compositions.append(
-                {
-                    "f": first["name"],
-                    "g": second["name"],
-                    "composite": composite,
-                }
+            composition_lookup[(first["name"], second["name"])] = _category_compose(
+                first,
+                second,
+                object_by_name,
             )
-            composition_lookup[(first["name"], second["name"])] = composite
+    for first_name, second_name in composition_queries:
+        compositions.append(
+            {
+                "f": first_name,
+                "g": second_name,
+                "composite": composition_lookup[(first_name, second_name)],
+            }
+        )
 
     morphism_classes: list[dict[str, Any]] = []
     for target in morphisms:
@@ -862,5 +900,5 @@ class FiniteCategoryVerifier(L3SpecVerifierBase):
         self,
         spec: Mapping[str, Any],
     ) -> tuple[object, tuple[str, ...]]:
-        objects, morphisms, queries = _parse_category_spec(spec)
-        return _category_derivation(objects, morphisms, queries)
+        objects, morphisms, queries, composition_queries = _parse_category_spec(spec)
+        return _category_derivation(objects, morphisms, queries, composition_queries)

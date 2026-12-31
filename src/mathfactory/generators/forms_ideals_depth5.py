@@ -447,7 +447,7 @@ def _monomial_ideal_prompt(inputs: dict[str, Any], *, word: bool) -> str:
             f"requested total degree d in {{{degree_text}}}, "
         )
     return (
-        f"{opening}write x^a for the monomial with exponent vector a. "
+        f"{opening}Write x^a for the monomial with exponent vector a. "
         "A generator a divides a monomial b exactly when a_i <= b_i for "
         "every coordinate. First remove repeated exponent vectors and every "
         "vector that is componentwise greater than or equal to another "

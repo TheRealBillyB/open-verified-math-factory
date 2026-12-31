@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable
 
 import pytest
@@ -241,7 +242,72 @@ def test_depth_batch5_prompts_avoid_raw_json_and_mode_spoilers(
 
 def test_depth_batch5_registry_counts() -> None:
     registered = set(generator_ids())
-    assert len(registered) == 320
+    assert len(registered) == 350
     assert set(_all_generator_ids()).issubset(registered)
-    assert len({create_generator(gid).structure_family for gid in registered}) == 156
-    assert len({code[:3] for gid in registered for code in create_generator(gid).msc_codes}) == 135
+    assert len({create_generator(gid).structure_family for gid in registered}) == 171
+    assert len({code[:3] for gid in registered for code in create_generator(gid).msc_codes}) == 150
+
+
+def _rational_strings(value: object) -> Iterable[str]:
+    if isinstance(value, str) and re.fullmatch(r"-?\d+(?:/\d+)?", value):
+        yield value
+    elif isinstance(value, list):
+        for item in value:
+            yield from _rational_strings(item)
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _rational_strings(item)
+
+
+def test_interval_map_difficulty10_rationals_are_compact() -> None:
+    for generator_id in ("msc37_interval_map_v1", "msc37_interval_map_word_v1"):
+        generator = create_generator(generator_id)
+        for index in range(100):
+            problem = generator.generate(
+                rng_for(derive_seed(122, generator.seed_scope, index)),
+                10,
+            )
+            assert problem.problem_spec["inputs"]["steps"] <= 10
+            if problem.problem_spec["inputs"]["map_type"] == "quadratic":
+                assert problem.problem_spec["inputs"]["steps"] <= 4
+            answer = json.loads(problem.final_answer)
+            assert max(map(len, _rational_strings(answer)), default=0) <= 60
+            for step in problem.solution_steps:
+                assert max(map(len, _rational_strings(json.loads(step))), default=0) <= 60
+
+
+def test_finite_category_answers_and_steps_are_compact() -> None:
+    for generator_id in (
+        "msc18_finite_category_v1",
+        "msc18_finite_category_word_v1",
+    ):
+        generator = create_generator(generator_id)
+        for index in range(30):
+            problem = generator.generate(
+                rng_for(derive_seed(123, generator.seed_scope, index)),
+                10,
+            )
+            queries = problem.problem_spec["inputs"]["composition_queries"]
+            assert 6 <= len(queries) <= 12
+            answer = json.loads(problem.final_answer)
+            assert len(answer["compositions"]) == len(queries)
+            assert len(problem.final_answer) <= 4096
+            assert sum(len(step) for step in problem.solution_steps) <= 4096
+
+
+def test_reflection_and_monomial_prompt_wording() -> None:
+    reflection = create_generator("msc51_reflection_isometry_word_v1")
+    reflection_problem = reflection.generate(
+        rng_for(derive_seed(124, reflection.seed_scope, 0)),
+        5,
+    )
+    assert "normal vector" in reflection_problem.problem
+    assert "unit-normal direction" not in reflection_problem.problem
+
+    monomial = create_generator("msc14_monomial_ideal_word_v1")
+    monomial_problem = monomial.generate(
+        rng_for(derive_seed(125, monomial.seed_scope, 0)),
+        5,
+    )
+    assert "Write x^a" in monomial_problem.problem
+    assert "write x^a" not in monomial_problem.problem
