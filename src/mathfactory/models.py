@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
-SCHEMA_VERSION = "2.0.0"
+SCHEMA_VERSION = "2.1.0"
 
 
 class VerificationLevel(StrEnum):
@@ -133,6 +133,9 @@ class DatasetRecord:
     seed: int
     structure_hash: str
     provenance: str
+    has_diagram: bool = False
+    diagram_svg: str | None = None
+    diagram_png: Mapping[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -157,4 +160,7 @@ class DatasetRecord:
             "seed": self.seed,
             "structure_hash": self.structure_hash,
             "provenance": self.provenance,
+            "has_diagram": self.has_diagram,
+            "diagram_svg": self.diagram_svg,
+            "diagram_png": (dict(self.diagram_png) if self.diagram_png is not None else None),
         }

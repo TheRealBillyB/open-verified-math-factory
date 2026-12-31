@@ -1,6 +1,6 @@
 # Open Verified Math Dataset (`MathDataset`)
 
-**Status:** Wave 1 complete; Wave 2 Batches 1–3 and L3 Upgrade Batches 1–2 reviewed; Wave 2 Batch 4, Depth Batches 1–6, and L3 Upgrade Batch 3 implemented and pending external review. The factory now has 350/350 variants (100%) verified at L3 with clean L2 fallback.
+**Status:** Wave 1 complete; Wave 2 Batches 1–3 and L3 Upgrade Batches 1–3 reviewed. Wave 2 Batch 4, Depth Batches 1–6, and the multimodal/preset packaging milestone are implemented and pending external review. The factory now has 350/350 variants (100%) verified at L3 with clean L2 fallback.
 **Last Updated:** 2026-12-31
 **Target Platform:** Hugging Face Datasets (Parquet + bundled deterministic verifier suite)
 
@@ -42,6 +42,7 @@ The pipeline is explicitly designed to run cheaply on a single consumer workstat
 - **[L3_UPGRADE_BATCH1.md](L3_UPGRADE_BATCH1.md)** — First 21-family L3 upgrade, moving 43 older variants from L2-only to verified canonical steps and reaching 261/350 L3 variants.
 - **[L3_UPGRADE_BATCH2.md](L3_UPGRADE_BATCH2.md)** — Second 21-family L3 upgrade, moving 42 older variants to verified canonical steps and reaching 303/350 L3 variants.
 - **[L3_UPGRADE_BATCH3.md](L3_UPGRADE_BATCH3.md)** — Final 21-family L3 upgrade, canonical pilot steps, and the global 350/350 (100%) L3 milestone with clean L2 fallback.
+- **[MULTIMODAL_AND_PACKAGING.md](MULTIMODAL_AND_PACKAGING.md)** — Deterministic SVG/Pillow textbook diagrams, schema 2.1.0 native Hugging Face Image columns, resumable release presets, and the release auditor.
 - **[PHASE0_STATUS.md](PHASE0_STATUS.md)** — Implemented baseline, verification results, and limitations to resolve before scale.
 - **[DEVELOPMENT.md](DEVELOPMENT.md)** — Local setup, commands, quality gates, and generated-file policy.
 - **[DATASET_CARD.md](DATASET_CARD.md)** — Draft publication documentation; statistics and license remain pending.

@@ -2,9 +2,8 @@
 
 **Date:** 2026-12-31
 **Status:** Phase 0 and Wave 1 complete; Wave 2 Batches 1–3 and L3 Upgrade
-Batches 1–2 reviewed; Wave 2 Batch 4, Depth Batches 1–6, and L3 Upgrade Batch 3
-implemented and pending external review. The factory now has 350/350 variants
-(100%) verified at L3 with clean L2 fallback.
+Batches 1–3 reviewed; Wave 2 Batch 4, Depth Batches 1–6, and multimodal/preset
+packaging implemented and pending external review.
 
 ## Implemented
 
@@ -68,8 +67,8 @@ implemented and pending external review. The factory now has 350/350 variants
 ## Verification Performed
 
 - Ruff: all source and test checks pass.
-- pytest: 4603 tests pass, including the global 350/350 L3 and L2-fallback
-  regression.
+- pytest: 4757 tests pass, including the global 350/350 L3 and L2-fallback
+  regression plus diagram, preset, and release-audit coverage.
 - `run_selftest(..., samples=1000, master_seed=42)`: all 47 final-batch L3
   variants and both Legendre-expansion variants pass generated-answer,
   mutant-answer, corrupted-step, and extra-step checks (49,000 samples), as do
@@ -133,13 +132,24 @@ registered variants. See [L3_UPGRADE_BATCH2.md](L3_UPGRADE_BATCH2.md).
 
 ## L3 Upgrade Batch 3
 
-L3 Upgrade Batch 3 is implemented and pending independent review. It upgrades
+L3 Upgrade Batch 3 is implemented and independently reviewed. It upgrades
 the final 21 older L2-only families (47 variants), converts six original pilot
 families to canonical JSON steps, and adds a global L3/L2 regression over all
 350 variants. The factory now has 100% L3 coverage. The batch also replaces
 generic Legendre integration with direct exact polynomial integration while
 preserving byte-identical outputs. See
 [L3_UPGRADE_BATCH3.md](L3_UPGRADE_BATCH3.md).
+
+## Multimodal Diagrams and Preset Packaging
+
+The deterministic diagram renderer and Hugging Face preset/audit milestone is
+implemented and pending independent review. It adds 25 diagram task types
+(48 variants) with pure-Python SVG and Pillow PNG rendering, schema 2.1.0
+native Image columns, resumable `1m_text`/`1m_multimodal`/`10m`/`50m` presets,
+and `mathfactory audit-release`. Dry runs produced 3,500 text rows across all
+350 variants and 1,000 multimodal rows across all 48 diagram variants with zero
+split leakage and 100% sampled L3/diagram validity. See
+[MULTIMODAL_AND_PACKAGING.md](MULTIMODAL_AND_PACKAGING.md).
 
 ## Depth Batch 6
 
@@ -261,6 +271,6 @@ sink and its 1M benchmark are documented in
 
 ## Next Engineering Step
 
-Pause for external review of the 100%-L3 milestone. After review, proceed to
-`render_diagram(spec)` and the Hugging Face preset packager, followed by the
-10M-candidate memory/recovery benchmark and the first large release.
+Pause for external review of the multimodal/preset packaging milestone. After
+review, run the 10M-candidate memory/recovery benchmark and the first large
+release, then continue with Tier 2 natural-language enrichment.

@@ -3,7 +3,7 @@
 Code and deterministic verification tooling for generating a clean, diverse,
 machine-verified synthetic mathematics dataset.
 
-**Status:** Wave 1 complete; Wave 2 Batches 1–3 and L3 Upgrade Batches 1–2 reviewed; Wave 2 Batch 4, Depth Batches 1–6, and L3 Upgrade Batch 3 implemented and pending external review. The factory now has 350/350 variants (100%) verified at L3 with clean L2 fallback.
+**Status:** Wave 1 complete; Wave 2 Batches 1–3 and L3 Upgrade Batches 1–3 reviewed. Wave 2 Batch 4, Depth Batches 1–6, and the multimodal/preset packaging milestone are implemented and pending external review. The factory now has 350/350 variants (100%) verified at L3 with clean L2 fallback.
 
 ## Documentation
 
@@ -31,6 +31,7 @@ machine-verified synthetic mathematics dataset.
 - [L3 Upgrade Batch 1](docs/L3_UPGRADE_BATCH1.md)
 - [L3 Upgrade Batch 2](docs/L3_UPGRADE_BATCH2.md)
 - [L3 Upgrade Batch 3](docs/L3_UPGRADE_BATCH3.md)
+- [Multimodal diagrams and preset packaging](docs/MULTIMODAL_AND_PACKAGING.md)
 - [Persistent dedup recommendation](docs/PERSISTENT_DEDUP.md)
 - [Licensing options and decision register](docs/LICENSING.md)
 - [1M dedup benchmark result](benchmarks/results/dedup_1m.json)

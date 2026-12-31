@@ -2,6 +2,13 @@
 
 from importlib.metadata import PackageNotFoundError, version
 
+from .diagrams import (
+    render_diagram,
+    render_diagram_png,
+    render_diagram_svg,
+    supported_diagram_task_types,
+    supports_diagram,
+)
 from .models import (
     SCHEMA_VERSION,
     DatasetRecord,
@@ -24,4 +31,9 @@ __all__ = [
     "VerificationLevel",
     "VerificationResult",
     "__version__",
+    "render_diagram",
+    "render_diagram_png",
+    "render_diagram_svg",
+    "supported_diagram_task_types",
+    "supports_diagram",
 ]

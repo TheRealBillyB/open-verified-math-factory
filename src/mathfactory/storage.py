@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -49,9 +50,32 @@ DATASET_SCHEMA = pa.schema(
         pa.field("seed", pa.int64(), nullable=False),
         pa.field("structure_hash", pa.string(), nullable=False),
         pa.field("provenance", pa.string(), nullable=False),
+        pa.field("has_diagram", pa.bool_(), nullable=False),
+        pa.field("diagram_svg", pa.string(), nullable=True),
+        pa.field(
+            "diagram_png",
+            pa.struct(
+                [
+                    pa.field("bytes", pa.binary(), nullable=False),
+                    pa.field("path", pa.string(), nullable=True),
+                ]
+            ),
+            nullable=True,
+        ),
     ],
     metadata={
         b"mathfactory_schema_version": SCHEMA_VERSION.encode("ascii"),
+        b"mathfactory_diagram_png_format": b"huggingface_image_struct_v1",
+        b"huggingface": json.dumps(
+            {
+                "info": {
+                    "features": {
+                        "diagram_png": {"_type": "Image"},
+                    }
+                }
+            },
+            separators=(",", ":"),
+        ).encode("utf-8"),
     },
 )
 
@@ -61,6 +85,9 @@ def build_dataset_record(
     verification: VerificationResult,
     *,
     split: str,
+    has_diagram: bool = False,
+    diagram_svg: str | None = None,
+    diagram_png: bytes | None = None,
 ) -> DatasetRecord:
     if not verification.passed:
         raise ValueError("unverified rows cannot enter dataset storage")
@@ -104,6 +131,13 @@ def build_dataset_record(
         raise ValueError("L3 row has no solution steps")
     if split not in {"train", "test"}:
         raise ValueError("split must be train or test")
+    if has_diagram:
+        if not diagram_svg or diagram_png is None:
+            raise ValueError("diagram rows require both SVG and PNG payloads")
+        if not diagram_png.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("diagram PNG payload has an invalid header")
+    elif diagram_svg is not None or diagram_png is not None:
+        raise ValueError("non-diagram rows cannot carry diagram payloads")
 
     problem = generated.problem
     problem_spec_json = (
@@ -136,6 +170,9 @@ def build_dataset_record(
         seed=generated.seed,
         structure_hash=generated.structure_hash,
         provenance="programmatic_only",
+        has_diagram=has_diagram,
+        diagram_svg=diagram_svg,
+        diagram_png=({"bytes": diagram_png, "path": None} if diagram_png is not None else None),
     )
 
 
@@ -179,8 +216,18 @@ class VerifiedParquetWriter:
         verification: VerificationResult,
         *,
         split: str,
+        has_diagram: bool = False,
+        diagram_svg: str | None = None,
+        diagram_png: bytes | None = None,
     ) -> DatasetRecord:
-        record = build_dataset_record(generated, verification, split=split)
+        record = build_dataset_record(
+            generated,
+            verification,
+            split=split,
+            has_diagram=has_diagram,
+            diagram_svg=diagram_svg,
+            diagram_png=diagram_png,
+        )
         self._buffer.append(record.to_dict())
         if self.auto_flush and len(self._buffer) >= self.rows_per_shard:
             self.flush()

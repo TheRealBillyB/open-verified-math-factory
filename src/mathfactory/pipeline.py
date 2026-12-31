@@ -57,6 +57,7 @@ class GenerationConfig:
     saturation_consecutive_windows: int = 2
     require_selftest: bool = False
     selftest_samples: int = 1000
+    include_diagrams: bool = False
 
     def __post_init__(self) -> None:
         if self.count_per_generator < 0:
@@ -117,6 +118,7 @@ class _Task:
     index: int
     seed: int
     difficulty: int
+    include_diagrams: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +129,9 @@ class _TaskResult:
     seed: int
     problem: RawProblem
     verification: VerificationResult
+    has_diagram: bool = False
+    diagram_svg: str | None = None
+    diagram_png: bytes | None = None
 
 
 @dataclass(slots=True)
@@ -148,6 +153,21 @@ def _generate_task(task: _Task) -> _TaskResult:
         problem.final_answer,
         problem.solution_steps,
     )
+    has_diagram = False
+    diagram_svg = None
+    diagram_png = None
+    if task.include_diagrams:
+        from .diagrams import (
+            render_diagram_png,
+            render_diagram_svg,
+            supports_diagram,
+        )
+
+        if problem.problem_spec is None or not supports_diagram(problem.problem_spec):
+            raise ValueError(f"generator {task.generator_id} does not support diagrams")
+        has_diagram = True
+        diagram_svg = render_diagram_svg(problem.problem_spec)
+        diagram_png = render_diagram_png(problem.problem_spec)
     return _TaskResult(
         generator_id=task.generator_id,
         verifier_id=generator.verifier_id,
@@ -155,6 +175,9 @@ def _generate_task(task: _Task) -> _TaskResult:
         seed=task.seed,
         problem=problem,
         verification=verification,
+        has_diagram=has_diagram,
+        diagram_svg=diagram_svg,
+        diagram_png=diagram_png,
     )
 
 
@@ -177,7 +200,15 @@ def _tasks_for(config: GenerationConfig) -> list[_Task]:
                 if config.difficulty is not None
                 else _difficulty_for(seed, low, high)
             )
-            tasks.append(_Task(generator_id, index, seed, difficulty))
+            tasks.append(
+                _Task(
+                    generator_id,
+                    index,
+                    seed,
+                    difficulty,
+                    include_diagrams=config.include_diagrams,
+                )
+            )
     return tasks
 
 
@@ -560,7 +591,14 @@ def _consume_result(
     if decision.split is None:
         raise RuntimeError("accepted dedup decision did not include a split")
 
-    writer.write(generated, result.verification, split=decision.split)
+    writer.write(
+        generated,
+        result.verification,
+        split=decision.split,
+        has_diagram=result.has_diagram,
+        diagram_svg=result.diagram_svg,
+        diagram_png=result.diagram_png,
+    )
     state.stats.record_written(
         branch_name=result.problem.branch_name,
         difficulty=result.problem.difficulty,

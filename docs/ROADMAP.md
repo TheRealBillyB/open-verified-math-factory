@@ -168,7 +168,7 @@ theory, calculus of variations, and geometry. L3 coverage rises from 261 to 303
 of 350 registered variants without changing specs, answers, structure keys, or
 prompts.
 
-### L3 Upgrade Batch 3 (Implemented; Pending Independent Review)
+### L3 Upgrade Batch 3 (Implemented; Independently Reviewed)
 See [L3_UPGRADE_BATCH3.md](L3_UPGRADE_BATCH3.md) for the final 21-family
 upgrade, canonical JSON conversion of the six original pilot variants, and the
 new global 350/350 L3 regression test. Every registered variant now emits
@@ -188,9 +188,13 @@ byte-identical outputs.
 ### Wave 3B: Programmatic Multimodal Visual Track (Textbook Diagrams from `problem_spec`)
 **Goal:** Produce a companion multimodal math dataset (SVG/PNG figures + concise prompts) rendered deterministically from `problem_spec` at \$0 marginal CPU cost—avoiding diffusion-model label/geometry hallucinations while keeping 100% exact verification.
 
-- [ ] Add deterministic diagram renderers (`matplotlib`, `svgwrite`, `NetworkX`, `Pillow`) for visually grounded families: coordinate geometry & convex hulls (`51`, `52`), graphs & random walks (`05+60`), LP feasible regions (`90`), number-line topology/measure/step-densities (`28`, `54`, `28+60`), divisor Hasse diagrams (`06`), and curves/wave modes/3D surfaces (`26`, `35`, `42`, `53`).
+- [x] Add deterministic diagram renderers (pure-Python SVG + Pillow PNG) for visually grounded families: coordinate geometry & convex hulls (`51`, `52`), graphs & random walks (`05+60`), LP feasible regions (`90`), number-line topology/measure/step-densities (`28`, `54`, `28+60`), divisor Hasse diagrams (`06`), and curves/finite-difference/physics schematics. See [MULTIMODAL_AND_PACKAGING.md](MULTIMODAL_AND_PACKAGING.md).
 - [ ] Support both **illustrated** framings (text + matching diagram) and **diagram-required (`visual`)** framings (where coordinates, edge sets, or intervals live only in the rendered figure), graded by the exact same `problem_spec` verifier.
-- [ ] Pre-render diagrams for the starter **`1m_multimodal`** Hugging Face config, and ship the open-source `render_diagram(spec)` tool alongside the `10m` and `50m` text tiers so users who need larger multimodal sets can render exact matching figures locally from `problem_spec`.
+- [x] Pre-render diagrams for the starter **`1m_multimodal`** Hugging Face config, and ship the open-source `render_diagram(spec)` tool alongside the `10m` and `50m` text tiers so users who need larger multimodal sets can render exact matching figures locally from `problem_spec`.
+
+Release presets (`1m_text`, `1m_multimodal`, `10m`, `50m`), shared-SQLite
+chunk resume, native Hugging Face Image columns, and `audit-release` are
+implemented; see [MULTIMODAL_AND_PACKAGING.md](MULTIMODAL_AND_PACKAGING.md).
 
 ---
 

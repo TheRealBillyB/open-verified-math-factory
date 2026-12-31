@@ -107,6 +107,26 @@ def build_parser() -> argparse.ArgumentParser:
         help="check train/test structure isolation across exported Parquet shards",
     )
     check_splits.add_argument("--dataset-root", type=Path, required=True)
+
+    preset = subparsers.add_parser(
+        "preset",
+        help="generate a named Hugging Face release preset",
+    )
+    preset.add_argument("name", choices=("1m_text", "1m_multimodal", "10m", "50m"))
+    preset.add_argument("--output", type=Path, default=Path("release"))
+    preset.add_argument("--target-rows", type=int)
+    preset.add_argument("--chunk-size", type=int, default=500_000)
+    preset.add_argument("--run-id")
+    preset.add_argument("--seed", type=int, default=0)
+    preset.add_argument("--workers", type=int, default=default_worker_count())
+
+    audit_release_parser = subparsers.add_parser(
+        "audit-release",
+        help="audit a generated Parquet release and write its dataset card",
+    )
+    audit_release_parser.add_argument("directory", type=Path)
+    audit_release_parser.add_argument("--rlvr-samples", type=int, default=1000)
+    audit_release_parser.add_argument("--seed", type=int, default=0)
     return parser
 
 
@@ -189,6 +209,44 @@ def main(argv: Sequence[str] | None = None) -> int:
         result = validate_parquet_split_isolation(files)
         print(json.dumps(result, indent=2))
         return 0
+
+    if args.command == "preset":
+        from .presets import run_preset
+
+        result = run_preset(
+            args.name,
+            output_dir=args.output,
+            target_rows=args.target_rows,
+            chunk_size=args.chunk_size,
+            run_id=args.run_id,
+            master_seed=args.seed,
+            workers=args.workers,
+        )
+        print(json.dumps(result.to_dict(), indent=2))
+        return 0 if result.rows else 1
+
+    if args.command == "audit-release":
+        from .release_audit import audit_release
+
+        manifest = audit_release(
+            args.directory,
+            rlvr_samples=args.rlvr_samples,
+            seed=args.seed,
+        )
+        print(
+            json.dumps(
+                {
+                    "passed": manifest["passed"],
+                    "rows": manifest["rows"],
+                    "split_isolation": manifest["split_isolation"],
+                    "rlvr": manifest["rlvr"],
+                    "diagrams": manifest["diagrams"],
+                    "manifest": (args.directory / "release_manifest.json").as_posix(),
+                },
+                indent=2,
+            )
+        )
+        return 0 if manifest["passed"] else 1
 
     parser.error(f"unknown command: {args.command}")
     return 2
