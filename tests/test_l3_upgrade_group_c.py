@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import tempfile
 from fractions import Fraction
 from pathlib import Path
 
@@ -13,7 +14,7 @@ from mathfactory.registry import create_generator, create_verifier
 from mathfactory.seeding import derive_seed, rng_for
 from mathfactory.verifiers.polynomial_rings import _divmod_poly, _monic_gcd
 
-BASELINE = Path(r"<temp>/opencode\l3_upgrade_batch1_baseline.json")
+BASELINE = Path(tempfile.gettempdir()) / "opencode" / "l3_upgrade_batch1_baseline.json"
 
 FAMILY_VARIANTS = (
     "msc05_combinatorial_counting_v1",

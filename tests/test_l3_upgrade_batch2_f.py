@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -26,7 +27,7 @@ FAMILIES: dict[str, tuple[str, str]] = {
     ),
 }
 VARIANTS = tuple(generator_id for pair in FAMILIES.values() for generator_id in pair)
-BASELINE_PATH = Path(r"<temp>/opencode\l3_upgrade_batch2_baseline.json")
+BASELINE_PATH = Path(tempfile.gettempdir()) / "opencode" / "l3_upgrade_batch2_baseline.json"
 
 EXPECTED_STEPS = {
     "msc46_gram_schmidt_polynomial_family": {
