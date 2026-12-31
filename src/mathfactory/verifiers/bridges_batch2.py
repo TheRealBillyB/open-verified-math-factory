@@ -13,6 +13,7 @@ from ..verification import (
     parse_json_answer,
     parse_sympy_expression,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 from .wave2_common import parse_bounded_fraction
 
@@ -40,7 +41,6 @@ class ControllabilityVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         matrix, input_vector = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -66,12 +66,31 @@ class ControllabilityVerifier(SpecVerifierBase):
         if candidate["controllable"] != (rank == n):
             raise CandidateParseError("candidate controllability flag is incorrect")
 
+        matrix_values = [[int(value) for value in row] for row in controllability_matrix.tolist()]
+        gramian = controllability_matrix * controllability_matrix.T
+        gramian_values = [[int(value) for value in row] for row in gramian.tolist()]
+        expected_steps = (
+            step_text("controllability_matrix", matrix=matrix_values),
+            step_text(
+                "controllability_gramian",
+                gramian=gramian_values,
+                determinant=int(gramian.det()),
+                rank=int(gramian.rank()),
+            ),
+            step_text(
+                "controllability_rank",
+                rank=int(rank),
+                state_dimension=n,
+                controllable=rank == n,
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("controllability_matrix_built", "rank_verified"),
+            verification_level=level,
+            checks=("controllability_matrix_built", "rank_verified", *step_checks),
         )
 
     @staticmethod
@@ -178,7 +197,6 @@ class FourierLinearVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         terms = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {"a0", "a1", "b1"}:
@@ -186,20 +204,40 @@ class FourierLinearVerifier(SpecVerifierBase):
         candidates = {key: _constant_expression(candidate[key]) for key in ("a0", "a1", "b1")}
 
         expected = {"a0": sp.Integer(0), "a1": sp.Integer(0), "b1": sp.Integer(0)}
+        term_contributions = []
         for kind, index, coefficient in terms:
-            contribution = _exact_moment(kind, index)
-            for key, value in zip(("a0", "a1", "b1"), contribution, strict=True):
+            moment = _exact_moment(kind, index)
+            for key, value in zip(("a0", "a1", "b1"), moment, strict=True):
                 expected[key] += coefficient * value
+            term_contributions.append(
+                {
+                    "term": {
+                        "kind": kind,
+                        "index": index,
+                        "coefficient": coefficient,
+                    },
+                    "moment": [sp.sstr(sp.simplify(value)) for value in moment],
+                    "contribution": [sp.sstr(sp.simplify(coefficient * value)) for value in moment],
+                }
+            )
         for key, expected_value in expected.items():
             if sp.simplify(candidates[key] - expected_value) != 0:
                 raise CandidateParseError(f"{key} does not match the exact Fourier integral")
 
+        expected_steps = (
+            step_text("fourier_term_moments", terms=term_contributions),
+            step_text(
+                "fourier_linear_combination",
+                **{key: sp.sstr(sp.simplify(value)) for key, value in expected.items()},
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("fourier_integrals_verified", "convention_enforced"),
+            verification_level=level,
+            checks=("fourier_integrals_verified", "convention_enforced", *step_checks),
         )
 
     @staticmethod

@@ -5,9 +5,9 @@ from typing import Any
 
 import z3
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -21,7 +21,6 @@ class LogicSatVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         n, clauses = self._parse_spec(spec)
         variables = [z3.Bool(f"x{index}") for index in range(n)]
         constraints = []
@@ -59,12 +58,26 @@ class LogicSatVerifier(SpecVerifierBase):
         if check.check() != z3.sat:
             raise CandidateParseError("candidate assignment does not satisfy the formula")
 
+        assignment_values = [assignment[f"x{index}"] for index in range(n)]
+        literal_values = [
+            [assignment[f"x{variable}"] == polarity for variable, polarity in clause]
+            for clause in clauses
+        ]
+        expected_steps = (
+            step_text("witness", assignment=assignment_values),
+            step_text("literal_values", clauses=literal_values),
+            step_text(
+                "satisfied_clauses",
+                count=sum(1 for values in literal_values if any(values)),
+            ),
+        )
+        verification_level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("formula_satisfiable", "candidate_satisfies_formula"),
+            verification_level=verification_level,
+            checks=("formula_satisfiable", "candidate_satisfies_formula", *step_checks),
         )
 
     @staticmethod

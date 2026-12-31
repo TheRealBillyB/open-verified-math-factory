@@ -134,20 +134,20 @@ def test_cesaro_alternating_and_nonalternating_values() -> None:
         "sequence_terms": ["1", "-1", "1"],
         "partial_sums": ["1", "0", "1", "0"],
         "cesaro_means": ["1", "1/2", "2/3", "1/2"],
-        "cesaro_limit": "0",
-        "limit_identity": "lim sigma_n = 0",
+        "cesaro_limit": "1/2",
+        "limit_identity": "lim sigma_n = 1/2",
     }
     nonalternating = _derive(
         verifier,
         "cesaro_summability",
-        {"period_values": [1, 2], "n_terms": 2},
+        {"period_values": [1, 2, -3], "n_terms": 2},
     )
     assert nonalternating == {
         "sequence_terms": ["1", "2"],
-        "partial_sums": ["1", "3", "4"],
-        "cesaro_means": ["1", "2", "8/3"],
-        "cesaro_limit": "3/2",
-        "limit_identity": "lim sigma_n = 3/2",
+        "partial_sums": ["1", "3", "0"],
+        "cesaro_means": ["1", "2", "4/3"],
+        "cesaro_limit": "4/3",
+        "limit_identity": "lim sigma_n = 4/3",
     }
 
 

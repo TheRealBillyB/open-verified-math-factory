@@ -136,7 +136,10 @@ def test_wave2_batch1_verification_and_rlvr(generator_id: str) -> None:
         problem.solution_steps,
     )
     assert verification.passed, verification.errors
-    assert verification.verification_level is VerificationLevel.L2_ANSWER_SYMBOLIC
+    if problem.solution_steps:
+        assert verification.verification_level is VerificationLevel.L3_STEPS_SYMBOLIC
+    else:
+        assert verification.verification_level is VerificationLevel.L2_ANSWER_SYMBOLIC
     assert not verifier.verify(problem, _mutated_candidate(problem)).passed
     assert not verifier.verify(
         problem,
@@ -166,7 +169,9 @@ def test_wave2_batch1_verification_and_rlvr(generator_id: str) -> None:
         row.final_answer,
         steps=row.solution_steps,
     )
-    assert details["verification_level"] == "L2_ANSWER_SYMBOLIC"
+    assert details["verification_level"] == (
+        "L3_STEPS_SYMBOLIC" if row.solution_steps else "L2_ANSWER_SYMBOLIC"
+    )
 
 
 @pytest.mark.parametrize("family,minimum", tuple(BRIDGE_PREFIX_COUNTS.items()))

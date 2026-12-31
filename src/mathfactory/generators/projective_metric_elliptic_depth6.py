@@ -814,11 +814,16 @@ def _elliptic_symbolic(spec: dict[str, Any]) -> str:
     )
 
 
+def _article_for(value: int) -> str:
+    return "an" if value in {8, 11, 18} or 80 <= value < 90 else "a"
+
+
 def _elliptic_word(spec: dict[str, Any]) -> str:
     values = spec["inputs"]
     n = values["n"]
     return (
-        f"A square plate is sampled on an {n + 2} by {n + 2} lattice with spacing "
+        f"A square plate is sampled on {_article_for(n + 2)} {n + 2} by {n + 2} "
+        "lattice with spacing "
         f"h = {_value_text(values['h'])}. The outer ring is held at the fixed "
         f"temperatures {_matrix_text(values['boundary_values'])}, while the "
         f"interior heat sources at the {n} by {n} unknown cells are "

@@ -5,9 +5,9 @@ from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -38,6 +38,27 @@ def _parse_matrix(raw: object, rows: int, columns: int) -> sp.Matrix:
     return sp.Matrix(values)
 
 
+def _matrix_data(matrix: sp.Matrix) -> list[list[int | str]]:
+    result: list[list[int | str]] = []
+    for row in range(matrix.rows):
+        values: list[int | str] = []
+        for column in range(matrix.cols):
+            value = sp.Rational(matrix[row, column])
+            values.append(int(value) if value.q == 1 else f"{value.p}/{value.q}")
+        result.append(values)
+    return result
+
+
+def _rank_data(
+    dimensions: list[int],
+    maps: list[sp.Matrix],
+) -> tuple[list[int], list[int], list[int]]:
+    ranks = [matrix.rank() for matrix in maps]
+    incoming_ranks = [0, *ranks]
+    outgoing_ranks = [*ranks, 0]
+    return ranks, incoming_ranks, outgoing_ranks
+
+
 @register_verifier
 class ChainComplexHomologyVerifier(SpecVerifierBase):
     verifier_id = "msc18_chain_complex_homology_verifier_v1"
@@ -48,7 +69,6 @@ class ChainComplexHomologyVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         dimensions, maps = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {"betti_numbers"}:
@@ -60,9 +80,12 @@ class ChainComplexHomologyVerifier(SpecVerifierBase):
             or any(isinstance(value, bool) or not isinstance(value, int) for value in betti)
         ):
             raise CandidateParseError("betti_numbers must contain one integer per degree")
+        compositions = []
         for left, right in zip(maps, maps[1:], strict=False):
-            if left * right != sp.zeros(left.rows, right.cols):
+            product = left * right
+            if product != sp.zeros(left.rows, right.cols):
                 raise CandidateParseError("consecutive boundary maps do not compose to zero")
+            compositions.append(product)
         expected = []
         for degree, dimension in enumerate(dimensions):
             incoming_rank = maps[degree - 1].rank() if degree > 0 else 0
@@ -70,12 +93,43 @@ class ChainComplexHomologyVerifier(SpecVerifierBase):
             expected.append(dimension - incoming_rank - outgoing_rank)
         if betti != expected:
             raise CandidateParseError("candidate has incorrect homology dimensions")
+        ranks, incoming_ranks, outgoing_ranks = _rank_data(dimensions, maps)
+        expected_steps = (
+            step_text(
+                "boundary_matrices",
+                dimensions=dimensions,
+                maps=[_matrix_data(matrix) for matrix in maps],
+            ),
+            step_text(
+                "boundary_compositions",
+                products=[_matrix_data(product) for product in compositions],
+            ),
+            step_text(
+                "boundary_ranks",
+                ranks=ranks,
+                kernel_dimensions=[
+                    dimensions[index + 1] - rank for index, rank in enumerate(ranks)
+                ],
+            ),
+            step_text(
+                "betti_numbers",
+                dimensions=dimensions,
+                incoming_ranks=incoming_ranks,
+                outgoing_ranks=outgoing_ranks,
+                betti_numbers=expected,
+            ),
+        )
+        verification_level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("boundary_squares_zero", "rank_nullity_homology_verified"),
+            verification_level=verification_level,
+            checks=(
+                "boundary_squares_zero",
+                "rank_nullity_homology_verified",
+                *step_checks,
+            ),
         )
 
     @staticmethod

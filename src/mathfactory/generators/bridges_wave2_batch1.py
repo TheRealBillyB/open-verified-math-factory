@@ -8,6 +8,7 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, fraction_text
 
 
@@ -84,7 +85,27 @@ class MatrixSchurStabilityGenerator(L2SpecGenerator):
         structure_key = (
             f"schur_stability:matrix={tuple(tuple(row) for row in numerator)}:scale={scale}"
         )
-        return spec, answer, (), structure_key
+        steps = (
+            step_text(
+                "scaled_matrix",
+                numerator_matrix=numerator,
+                scale=scale,
+                matrix=[
+                    [fraction_text(Fraction(value, scale)) for value in row] for row in numerator
+                ],
+            ),
+            step_text(
+                "trace_determinant",
+                trace=fraction_text(trace),
+                determinant=fraction_text(determinant),
+            ),
+            step_text(
+                "schur_classification",
+                discriminant=fraction_text(trace * trace - 4 * determinant),
+                schur_stable=stable,
+            ),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

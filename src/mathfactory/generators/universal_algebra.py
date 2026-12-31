@@ -5,6 +5,7 @@ import random
 from typing import Any
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator
 
 
@@ -25,6 +26,64 @@ def _properties(table: list[list[int]]) -> tuple[bool, int | None]:
         )
     ]
     return associative, identities[0] if len(identities) == 1 else None
+
+
+def _associativity_details(
+    table: list[list[int]],
+) -> tuple[bool, dict[str, int] | None, int]:
+    size = len(table)
+    triples_checked = 0
+    for a in range(size):
+        for b in range(size):
+            for c in range(size):
+                triples_checked += 1
+                left = table[table[a][b]][c]
+                right = table[a][table[b][c]]
+                if left != right:
+                    return (
+                        False,
+                        {"a": a, "b": b, "c": c, "left": left, "right": right},
+                        triples_checked,
+                    )
+    return True, None, triples_checked
+
+
+def _identity_witnesses(table: list[list[int]]) -> tuple[int | None, list[dict[str, object]]]:
+    size = len(table)
+    witnesses: list[dict[str, object]] = []
+    identities: list[int] = []
+    for element in range(size):
+        left_identity = all(table[element][value] == value for value in range(size))
+        right_identity = all(table[value][element] == value for value in range(size))
+        witnesses.append(
+            {
+                "element": element,
+                "left_identity": left_identity,
+                "right_identity": right_identity,
+            }
+        )
+        if left_identity and right_identity:
+            identities.append(element)
+    identity = identities[0] if len(identities) == 1 else None
+    return identity, witnesses
+
+
+def _inverse_witnesses(table: list[list[int]], identity: int) -> list[dict[str, object]]:
+    witnesses: list[dict[str, object]] = []
+    for element in range(len(table)):
+        candidates = [
+            other
+            for other in range(len(table))
+            if table[element][other] == identity and table[other][element] == identity
+        ]
+        witnesses.append(
+            {
+                "element": element,
+                "inverse": candidates[0] if candidates else None,
+                "candidates": candidates,
+            }
+        )
+    return witnesses
 
 
 @register_generator
@@ -86,8 +145,33 @@ class FiniteMagmaPropertiesGenerator(L2SpecGenerator):
             sort_keys=True,
             separators=(",", ":"),
         )
+        derived_associative, counterexample, triples_checked = _associativity_details(table)
+        derived_identity, identity_witnesses = _identity_witnesses(table)
+        if (derived_associative, derived_identity) != (associative, identity):
+            raise ValueError("magma derivation does not match the computed answer")
+        steps = [
+            step_text(
+                "associativity_check",
+                associative=associative,
+                counterexample=counterexample,
+                triples_checked=triples_checked,
+            ),
+            step_text(
+                "identity_check",
+                identity=identity,
+                witnesses=identity_witnesses,
+            ),
+        ]
+        if identity is not None:
+            steps.append(
+                step_text(
+                    "inverse_check",
+                    identity=identity,
+                    witnesses=_inverse_witnesses(table, identity),
+                )
+            )
         structure_key = f"finite_magma:n={size}:table={tuple(tuple(row) for row in table)}"
-        return spec, answer, (), structure_key
+        return spec, answer, tuple(steps), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         table = spec["inputs"]["table"]

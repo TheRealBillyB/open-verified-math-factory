@@ -4,9 +4,9 @@ from collections.abc import Mapping, Sequence
 from math import gcd, prod
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_exact_int
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -20,7 +20,6 @@ class CrtVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         moduli, residues, modulus = self._parse_spec(spec)
         candidate = parse_exact_int(candidate_answer)
         if not 0 <= candidate < modulus:
@@ -28,12 +27,46 @@ class CrtVerifier(SpecVerifierBase):
         for divisor, residue in zip(moduli, residues, strict=True):
             if candidate % divisor != residue:
                 raise CandidateParseError(f"candidate fails the congruence modulo {divisor}")
+        partial_products: list[int] = []
+        inverses: list[int] = []
+        contributions: list[int] = []
+        for residue, factor in zip(residues, moduli, strict=True):
+            partial = modulus // factor
+            inverse = pow(partial, -1, factor)
+            partial_products.append(partial)
+            inverses.append(inverse)
+            contributions.append(residue * partial * inverse)
+        reconstructed = sum(contributions) % modulus
+        if candidate != reconstructed:
+            raise CandidateParseError("candidate does not match CRT reconstruction")
+        expected_steps = (
+            step_text(
+                "partial_products",
+                moduli=moduli,
+                modulus=modulus,
+                partial_products=partial_products,
+            ),
+            step_text(
+                "partial_inverses",
+                moduli=moduli,
+                partial_products=partial_products,
+                inverses=inverses,
+            ),
+            step_text(
+                "reconstruction",
+                residues=residues,
+                contributions=contributions,
+                total=sum(contributions),
+                value=reconstructed,
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("moduli_valid", "all_congruences_satisfied"),
+            verification_level=level,
+            checks=("moduli_valid", "all_congruences_satisfied", *step_checks),
         )
 
     @staticmethod

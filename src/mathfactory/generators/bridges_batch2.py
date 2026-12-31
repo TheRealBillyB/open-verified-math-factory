@@ -12,6 +12,7 @@ import sympy as sp
 from ..dedup import canonical_sympy_structure
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 
 def _normalize(values: list[int]) -> tuple[int, ...]:
@@ -63,7 +64,25 @@ class ControllabilityGenerator:
             separators=(",", ":"),
         )
         structure_key = f"controllability:A={canonical_sympy_structure(a)}:B={tuple(input_vector)}"
-        return spec, answer, (), structure_key
+        matrix_values = [[int(value) for value in row] for row in controllability.tolist()]
+        gramian = controllability * controllability.T
+        gramian_values = [[int(value) for value in row] for row in gramian.tolist()]
+        steps = (
+            step_text("controllability_matrix", matrix=matrix_values),
+            step_text(
+                "controllability_gramian",
+                gramian=gramian_values,
+                determinant=int(gramian.det()),
+                rank=int(gramian.rank()),
+            ),
+            step_text(
+                "controllability_rank",
+                rank=int(rank),
+                state_dimension=n,
+                controllable=rank == n,
+            ),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
@@ -314,6 +333,34 @@ class FourierLinearGenerator:
             key: sp.sstr(sp.simplify(value))
             for key, value in zip(("a0", "a1", "b1"), integrals, strict=True)
         }
+        term_contributions = []
+        for term in terms:
+            kind = str(term["kind"])
+            coefficient = int(term["coefficient"])
+            if kind == "power":
+                index = int(term["exponent"])
+                moment = _power_fourier_contribution(index)
+            elif kind == "cos":
+                index = int(term["mode"])
+                moment = (sp.Integer(0), sp.Integer(int(index == 1)), sp.Integer(0))
+            else:
+                index = int(term["mode"])
+                moment = (sp.Integer(0), sp.Integer(0), sp.Integer(int(index == 1)))
+            term_contributions.append(
+                {
+                    "term": {
+                        "kind": kind,
+                        "index": index,
+                        "coefficient": coefficient,
+                    },
+                    "moment": [sp.sstr(sp.simplify(value)) for value in moment],
+                    "contribution": [sp.sstr(sp.simplify(coefficient * value)) for value in moment],
+                }
+            )
+        steps = (
+            step_text("fourier_term_moments", terms=term_contributions),
+            step_text("fourier_linear_combination", **answer_values),
+        )
         spec = {
             "spec_version": 1,
             "task_type": "fourier_series",
@@ -332,7 +379,7 @@ class FourierLinearGenerator:
         structure_key = (
             f"fourier_series:function={canonical_sympy_structure(function)}:terms={terms}"
         )
-        return spec, answer, (), structure_key
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         expression = sp.sstr(_fourier_function(spec["inputs"]["terms"]))

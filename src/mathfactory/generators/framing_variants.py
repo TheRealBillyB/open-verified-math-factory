@@ -8,6 +8,7 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 from .combinatorics_counting import (
     CombinatorialCountingGenerator,
     _restricted_derangement,
@@ -46,6 +47,135 @@ def _corrupt_matrix(matrix: list[list[int]], rng: random.Random) -> list[list[in
     column = rng.randrange(len(result[row]))
     result[row][column] = _corrupt_integer(result[row][column], rng)
     return result
+
+
+def _step_number(value: int | Fraction) -> int | str:
+    fraction = value if isinstance(value, Fraction) else Fraction(value)
+    if fraction.denominator == 1:
+        return fraction.numerator
+    return f"{fraction.numerator}/{fraction.denominator}"
+
+
+def _error_detection_steps(
+    labels: list[str],
+    correct: list[Any],
+    derivation: list[dict[str, Any]],
+) -> tuple[str, ...]:
+    steps = []
+    flawed_index = None
+    for index, (label, expected, step) in enumerate(zip(labels, correct, derivation, strict=True)):
+        observed = step["value"]
+        matches = observed == expected
+        if not matches:
+            flawed_index = index
+        steps.append(
+            step_text(
+                "check_intermediate",
+                index=index,
+                label=label,
+                expected=expected,
+                observed=observed,
+                matches=matches,
+            )
+        )
+    if flawed_index is None:
+        raise ValueError("derivation has no corrupted step")
+    steps.append(
+        step_text(
+            "identify_flaw",
+            flawed_step=flawed_index,
+            observed=derivation[flawed_index]["value"],
+            corrected_value=correct[flawed_index],
+        )
+    )
+    steps.append(step_text("verify_corrected_computation", corrected_values=correct))
+    return tuple(steps)
+
+
+def _inverse_linear_system_steps(
+    inputs: dict[str, Any],
+    hidden: int,
+) -> tuple[str, ...]:
+    matrix = inputs["A"]
+    rhs = inputs["b"]
+    solution = [Fraction(row[0]) for row in inputs["target_solution"]]
+    row = inputs["row"]
+    mode = inputs["mode"]
+    size = len(matrix)
+    completed = [list(row_values) for row_values in matrix]
+    completed_rhs = [list(row_values) for row_values in rhs]
+    if mode == "matrix_entry":
+        column = inputs["column"]
+        terms = []
+        known_sum = Fraction(0)
+        for index in range(size):
+            if index == column:
+                continue
+            coefficient = matrix[row][index]
+            product = coefficient * solution[index]
+            known_sum += product
+            terms.append(
+                [
+                    index,
+                    coefficient,
+                    _step_number(solution[index]),
+                    _step_number(product),
+                ]
+            )
+        substitution = step_text(
+            "substitute_target_solution",
+            mode=mode,
+            row=row,
+            missing_column=column,
+            terms=terms,
+            known_sum=_step_number(known_sum),
+            rhs=rhs[row][0],
+        )
+        recovery = step_text(
+            "recover_matrix_entry",
+            row=row,
+            column=column,
+            numerator=_step_number(Fraction(rhs[row][0]) - known_sum),
+            denominator=_step_number(solution[column]),
+            value=hidden,
+        )
+        completed[row][column] = hidden
+    else:
+        terms = []
+        recovered = Fraction(0)
+        for index in range(size):
+            coefficient = matrix[row][index]
+            product = coefficient * solution[index]
+            recovered += product
+            terms.append(
+                [
+                    index,
+                    coefficient,
+                    _step_number(solution[index]),
+                    _step_number(product),
+                ]
+            )
+        substitution = step_text(
+            "substitute_target_solution",
+            mode=mode,
+            row=row,
+            terms=terms,
+            recovered_rhs=_step_number(recovered),
+        )
+        recovery = step_text("recover_rhs_entry", row=row, value=hidden)
+        completed_rhs[row][0] = hidden
+    residuals = []
+    for row_index in range(size):
+        total = sum(
+            (
+                completed[row_index][column_index] * solution[column_index]
+                for column_index in range(size)
+            ),
+            Fraction(0),
+        )
+        residuals.append(_step_number(total - completed_rhs[row_index][0]))
+    verification = step_text("verify_target_solution", residuals=residuals)
+    return substitution, recovery, verification
 
 
 @register_generator
@@ -105,7 +235,12 @@ class InverseLinearSystemGenerator(LinearSystemGenerator):
                 "value": "integer",
             },
         }
-        return spec, _json_answer({"value": hidden}), (), structure_key
+        return (
+            spec,
+            _json_answer({"value": hidden}),
+            _inverse_linear_system_steps(inputs, hidden),
+            structure_key,
+        )
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
@@ -468,7 +603,7 @@ class ErrorDetectionCombinatorialGenerator(CombinatorialCountingGenerator):
                     "corrected_value": correct[flaw_index],
                 }
             ),
-            (),
+            _error_detection_steps(labels, correct, derivation),
             structure_key,
         )
 
@@ -546,7 +681,7 @@ class ErrorDetectionPolynomialRingGenerator(PolynomialRingDivisionGenerator):
                     "corrected_value": correct[flaw_index],
                 }
             ),
-            (),
+            _error_detection_steps(labels, correct, derivation),
             structure_key,
         )
 

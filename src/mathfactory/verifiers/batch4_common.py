@@ -43,6 +43,28 @@ def assert_json_equal(candidate: object, expected: object, *, label: str) -> Non
         raise CandidateParseError(f"{label} does not match")
 
 
+def verify_optional_steps(
+    steps: Sequence[str] | None,
+    expected_steps: Sequence[str],
+) -> tuple[VerificationLevel, tuple[str, ...]]:
+    if not steps:
+        return VerificationLevel.L2_ANSWER_SYMBOLIC, ()
+    if isinstance(steps, str) or len(steps) != len(expected_steps):
+        raise CandidateParseError("step count does not match the derivation")
+    for index, (supplied, expected) in enumerate(zip(steps, expected_steps, strict=True)):
+        try:
+            supplied_value = parse_json_answer(supplied)
+            expected_value = parse_json_answer(expected)
+        except CandidateParseError as exc:
+            raise CandidateParseError(f"step {index} is not valid canonical JSON") from exc
+        assert_json_equal(
+            supplied_value,
+            expected_value,
+            label=f"step {index}",
+        )
+    return VerificationLevel.L3_STEPS_SYMBOLIC, ("steps_parsed", "steps_verified")
+
+
 class L3SpecVerifierBase(SpecVerifierBase):
     """Verify an answer at L2, or its canonical derivation steps at L3."""
 

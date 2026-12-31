@@ -3,9 +3,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -53,7 +53,6 @@ class PolynomialRingDivisionVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         prime, dividend, divisor = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -82,12 +81,22 @@ class PolynomialRingDivisionVerifier(SpecVerifierBase):
             raise CandidateParseError("incorrect polynomial quotient/remainder")
         if gcd != expected_gcd:
             raise CandidateParseError("incorrect monic gcd")
+        expected_steps = (
+            step_text(
+                "polynomial_division",
+                prime=prime,
+                quotient=expected_quotient,
+                remainder=expected_remainder,
+            ),
+            step_text("monic_gcd", prime=prime, gcd=expected_gcd),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("polynomial_division_verified", "polynomial_gcd_verified"),
+            verification_level=level,
+            checks=("polynomial_division_verified", "polynomial_gcd_verified", *step_checks),
         )
 
     @staticmethod

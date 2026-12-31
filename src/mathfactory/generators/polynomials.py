@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import json
 import random
+from collections import Counter
 from typing import Any
 
 import sympy as sp
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 
 @register_generator
@@ -48,7 +50,33 @@ class PolynomialRootsGenerator:
         }
         answer = json.dumps(sorted(roots), separators=(",", ":"))
         structure_key = f"polynomial_roots:degree={degree}:roots={tuple(sorted(roots))}"
-        return spec, answer, (), structure_key
+        factor_data = [
+            {
+                "factor": sp.sstr(x - root),
+                "root": root,
+                "multiplicity": multiplicity,
+            }
+            for root, multiplicity in sorted(Counter(roots).items())
+        ]
+        steps = (
+            step_text(
+                "polynomial_factorization",
+                leading_coefficient=leading_coefficient,
+                factors=factor_data,
+            ),
+            step_text(
+                "root_substitution",
+                substitutions=[
+                    {
+                        "root": root,
+                        "value": sp.sstr(sp.expand(expression.subs(x, root))),
+                    }
+                    for root in sorted(Counter(roots))
+                ],
+                roots=sorted(roots),
+            ),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         expression = spec["inputs"]["expression"]

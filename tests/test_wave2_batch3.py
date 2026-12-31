@@ -103,11 +103,15 @@ def test_wave2_batch3_spec_contract_verification_and_rlvr(generator_id: str) -> 
     assert problem.problem_spec is not None
     assert problem.spec_hash is not None
     assert problem.structure_family == generator.structure_family
-    assert problem.solution_steps == ()
     assert generator._render(problem.problem_spec) == problem.problem
-    result = verifier.verify(problem, problem.final_answer)
+    result = verifier.verify(problem, problem.final_answer, problem.solution_steps)
     assert result.passed, result.errors
-    assert result.verification_level is VerificationLevel.L2_ANSWER_SYMBOLIC
+    expected_level = (
+        VerificationLevel.L3_STEPS_SYMBOLIC
+        if problem.solution_steps
+        else VerificationLevel.L2_ANSWER_SYMBOLIC
+    )
+    assert result.verification_level is expected_level
     assert not verifier.verify(problem, _mutated_candidate(problem)).passed
     assert not verifier.verify(problem, problem.final_answer, ("invalid step",)).passed
 

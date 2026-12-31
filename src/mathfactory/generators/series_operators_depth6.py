@@ -39,9 +39,11 @@ _CESARO_OUTPUT = (
     "cesaro_means, cesaro_limit, and limit_identity. sequence_terms lists the first "
     "N terms a_0 through a_{N-1}; partial_sums lists s_n = a_0 + ... + a_n for "
     "n = 0,...,N; cesaro_means lists sigma_n = (s_0 + ... + s_n)/(n+1) for "
-    "n = 0,...,N; cesaro_limit is the exact mean of one period; and limit_identity "
-    "is the string 'lim sigma_n = ' followed by that exact limit. Write every "
-    "rational value as a canonical integer or p/q string."
+    "n = 0,...,N; cesaro_limit is the exact mean of the partial sums over one "
+    "period (equivalently, the limit of sigma_n), and limit_identity is the "
+    "string 'lim sigma_n = ' followed by that exact limit. The period has zero "
+    "sum, so the partial sums repeat with period L. Write every rational value "
+    "as a canonical integer or p/q string."
 )
 
 _FOURIER_BASIS = (
@@ -119,34 +121,10 @@ def _cesaro_spec(
     numerator_bound = 2 + difficulty
     denominator_bound = 1 + difficulty // 4
 
-    alternating = rng.random() < 0.5
-    period: list[Fraction] = []
-    if alternating:
-        sign = rng.choice((-1, 1))
-        for _ in range(period_length):
-            period.append(sign * _nonzero_fraction(rng, numerator_bound, denominator_bound))
-            sign = -sign
-    else:
-        style = rng.randrange(3)
-        if style == 0:
-            period = [
-                _nonzero_fraction(rng, numerator_bound, denominator_bound)
-                for _ in range(period_length)
-            ]
-        elif style == 1:
-            period = [
-                -_nonzero_fraction(rng, numerator_bound, denominator_bound)
-                for _ in range(period_length)
-            ]
-        else:
-            period = [
-                _nonzero_fraction(rng, numerator_bound, denominator_bound)
-                for _ in range(period_length)
-            ]
-            signs = [value > 0 for value in period]
-            if all(signs[index] != signs[index + 1] for index in range(period_length - 1)):
-                period[-1] = -period[-1]
-
+    period = [
+        _nonzero_fraction(rng, numerator_bound, denominator_bound) for _ in range(period_length - 1)
+    ]
+    period.append(-sum(period, Fraction(0)))
     period_inputs = [_fraction_input(value) for value in period]
     sequence_terms = [period[index % period_length] for index in range(n_terms)]
 
@@ -162,7 +140,7 @@ def _cesaro_spec(
         cumulative += partial
         cesaro_means.append(cumulative / (index + 1))
 
-    cesaro_limit = sum(period, Fraction(0)) / period_length
+    cesaro_limit = sum(partial_sums[:period_length], Fraction(0)) / period_length
     limit_text = fraction_text(cesaro_limit)
     limit_identity = f"lim sigma_n = {limit_text}"
     answer = {
@@ -203,10 +181,11 @@ def _cesaro_symbolic(spec: dict[str, Any]) -> str:
     return (
         "Consider the periodic sequence whose first period is "
         f"{_period_text(period)}, repeated by the rule a_(k+L) = a_k with "
-        f"L = {len(period)}. Define s_n = a_0 + ... + a_n and "
-        "sigma_n = (s_0 + ... + s_n)/(n+1). "
-        f"With N = {n_terms}, compute the requested finite data and the exact "
-        f"Cesaro limit. {_CESARO_OUTPUT}"
+        f"L = {len(period)}, and the entries sum to zero. Define s_n = a_0 + ... + "
+        "a_n and sigma_n = (s_0 + ... + s_n)/(n+1). Because the partial sums are "
+        f"periodic with period L, their mean over one period is the Cesaro limit. "
+        f"With N = {n_terms}, compute the requested finite data and that exact "
+        f"limit. {_CESARO_OUTPUT}"
     )
 
 
@@ -216,11 +195,12 @@ def _cesaro_word(spec: dict[str, Any]) -> str:
     n_terms = values["n_terms"]
     return (
         "A repeating signal has one cycle of samples "
-        f"{_period_text(period)}. The same cycle repeats indefinitely. Its "
-        "running totals are s_n = a_0 + ... + a_n, and its averaged totals are "
-        "sigma_n = (s_0 + ... + s_n)/(n+1). "
+        f"{_period_text(period)}. The same cycle repeats indefinitely, and its "
+        "entries sum to zero, so the running totals s_n = a_0 + ... + a_n are "
+        "periodic. The averaged totals are sigma_n = (s_0 + ... + s_n)/(n+1). "
         f"Take N = {n_terms} and determine the requested finite record together "
-        f"with the long-run Cesaro average. {_CESARO_OUTPUT}"
+        f"with the long-run Cesaro average, which is the mean of one partial-sum "
+        f"period. {_CESARO_OUTPUT}"
     )
 
 

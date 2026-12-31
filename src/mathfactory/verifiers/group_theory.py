@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from math import lcm
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_exact_int
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -19,7 +20,6 @@ class PermutationOrderVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         permutation = self._parse_spec(spec)
         n = len(permutation)
         current = list(range(n))
@@ -34,12 +34,38 @@ class PermutationOrderVerifier(SpecVerifierBase):
         candidate = parse_exact_int(candidate_answer)
         if candidate != order:
             raise CandidateParseError("candidate does not equal the permutation order")
+
+        seen: set[int] = set()
+        cycles: list[list[int]] = []
+        cycle_lengths: list[int] = []
+        for start in range(n):
+            if start in seen:
+                continue
+            cycle: list[int] = []
+            current = start
+            while current not in seen:
+                seen.add(current)
+                cycle.append(current)
+                current = permutation[current]
+            cycles.append(cycle)
+            cycle_lengths.append(len(cycle))
+        cycle_order = 1
+        for length in cycle_lengths:
+            cycle_order = lcm(cycle_order, length)
+        if cycle_order != order:
+            raise CandidateParseError("cycle decomposition does not match permutation order")
+        expected_steps = (
+            step_text("cycles", cycles=cycles),
+            step_text("cycle_lengths", lengths=cycle_lengths),
+            step_text("lcm", value=cycle_order),
+        )
+        verification_level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("permutation_valid", "order_verified_by_iteration"),
+            verification_level=verification_level,
+            checks=("permutation_valid", "order_verified_by_iteration", *step_checks),
         )
 
     @staticmethod

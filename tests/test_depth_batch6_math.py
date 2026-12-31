@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from fractions import Fraction
 from typing import Any
 
 from mathfactory.registry import create_verifier
+from mathfactory.verification import CandidateParseError
 
 
 def _derive(verifier_id: str, task_type: str, inputs: dict[str, Any]) -> Any:
@@ -180,8 +182,43 @@ def test_cesaro_means_and_periodic_limit() -> None:
     )
     assert answer["partial_sums"] == ["1", "0", "1", "0", "1"]
     assert answer["cesaro_means"] == ["1", "1/2", "2/3", "1/2", "3/5"]
-    assert answer["cesaro_limit"] == "0"
-    assert answer["limit_identity"] == "lim sigma_n = 0"
+    assert answer["cesaro_limit"] == "1/2"
+    assert answer["limit_identity"] == "lim sigma_n = 1/2"
+
+
+def test_cesaro_means_converge_to_partial_sum_period_mean() -> None:
+    answer = _derive(
+        "msc40_cesaro_mean_verifier_v1",
+        "cesaro_summability",
+        {"period_values": [1, -1], "n_terms": 6},
+    )
+    assert answer["partial_sums"] == ["1", "0", "1", "0", "1", "0", "1"]
+    assert answer["cesaro_means"] == [
+        "1",
+        "1/2",
+        "2/3",
+        "1/2",
+        "3/5",
+        "1/2",
+        "4/7",
+    ]
+    assert answer["cesaro_limit"] == "1/2"
+    even_errors = [
+        abs(Fraction(answer["cesaro_means"][index]) - Fraction(1, 2)) for index in (0, 2, 4, 6)
+    ]
+    assert even_errors == sorted(even_errors, reverse=True)
+    assert even_errors[-1] < even_errors[0]
+
+    try:
+        _derive(
+            "msc40_cesaro_mean_verifier_v1",
+            "cesaro_summability",
+            {"period_values": [1, 1], "n_terms": 3},
+        )
+    except CandidateParseError:
+        pass
+    else:
+        raise AssertionError("nonzero period sum must be rejected")
 
 
 def test_fourier_modes_inner_product_and_parseval() -> None:

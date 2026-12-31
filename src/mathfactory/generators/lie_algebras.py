@@ -5,6 +5,7 @@ import random
 from typing import Any
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator
 
 
@@ -12,6 +13,51 @@ def _traceless_matrix(rng: random.Random, size: int, bound: int) -> list[list[in
     matrix = [[rng.randint(-bound, bound) for _ in range(size)] for _ in range(size)]
     matrix[-1][-1] = -sum(matrix[index][index] for index in range(size - 1))
     return matrix
+
+
+def _matrix_product(
+    first: list[list[int]],
+    second: list[list[int]],
+) -> list[list[int]]:
+    size = len(first)
+    return [
+        [
+            sum(first[row][inner] * second[inner][column] for inner in range(size))
+            for column in range(size)
+        ]
+        for row in range(size)
+    ]
+
+
+def _structure_constant_records(size: int) -> list[list[int]]:
+    """Nonzero matrix-unit structure constants [E_ij, E_kl] = d_jk E_il - d_li E_kj."""
+
+    records = []
+    for row in range(size):
+        for column in range(size):
+            for other_row in range(size):
+                for other_column in range(size):
+                    if column == other_row:
+                        records.append([row, column, other_row, other_column, row, other_column, 1])
+                    if other_column == row:
+                        records.append(
+                            [row, column, other_row, other_column, other_row, column, -1]
+                        )
+    return records
+
+
+def _bracket_from_structure_constants(
+    first: list[list[int]],
+    second: list[list[int]],
+    records: list[list[int]],
+) -> list[list[int]]:
+    size = len(first)
+    bracket = [[0 for _ in range(size)] for _ in range(size)]
+    for row, column, other_row, other_column, out_row, out_column, coefficient in records:
+        bracket[out_row][out_column] += (
+            coefficient * first[row][column] * second[other_row][other_column]
+        )
+    return bracket
 
 
 @register_generator
@@ -35,16 +81,14 @@ class LieBracketGenerator(L2SpecGenerator):
         bound = 1 + difficulty
         first = _traceless_matrix(rng, size, bound)
         second = _traceless_matrix(rng, size, bound)
-        bracket = [
-            [
-                sum(
-                    first[row][k] * second[k][column] - second[row][k] * first[k][column]
-                    for k in range(size)
-                )
-                for column in range(size)
-            ]
-            for row in range(size)
-        ]
+        left_product = _matrix_product(first, second)
+        right_product = _matrix_product(second, first)
+        structure_constants = _structure_constant_records(size)
+        bracket = _bracket_from_structure_constants(
+            first,
+            second,
+            structure_constants,
+        )
         trace_form = sum(
             first[row][column] * second[column][row]
             for row in range(size)
@@ -68,7 +112,26 @@ class LieBracketGenerator(L2SpecGenerator):
             f"lie_bracket:A={tuple(tuple(row) for row in first)}"
             f":B={tuple(tuple(row) for row in second)}"
         )
-        return spec, answer, (), structure_key
+        steps = (
+            step_text(
+                "structure_constants",
+                basis="matrix_units",
+                size=size,
+                constants=structure_constants,
+            ),
+            step_text(
+                "matrix_commutator",
+                AB=left_product,
+                BA=right_product,
+                bracket=bracket,
+            ),
+            step_text(
+                "trace_form",
+                diagonal=[left_product[index][index] for index in range(size)],
+                value=trace_form,
+            ),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

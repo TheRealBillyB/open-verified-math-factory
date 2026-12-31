@@ -380,6 +380,7 @@ def _measure_spec(
     else:
         chosen_cycle = rng.choice(eligible_cycles)
         orbit_steps = rng.randint(0, len(chosen_cycle) - 1)
+    orbit_steps = max(orbit_steps, max(2, difficulty // 2))
     start = rng.choice(chosen_cycle)
 
     event_count = 1 + difficulty // 3

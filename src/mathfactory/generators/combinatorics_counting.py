@@ -5,15 +5,55 @@ import random
 from typing import Any
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator
 
 _PRIMES = (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)
 
 
-def _restricted_derangement(n: int, forbidden_count: int) -> int:
-    return sum(
+def _restricted_derangement_terms(n: int, forbidden_count: int) -> list[int]:
+    return [
         (-1) ** fixed * math.comb(forbidden_count, fixed) * math.factorial(n - fixed)
         for fixed in range(forbidden_count + 1)
+    ]
+
+
+def _restricted_derangement(n: int, forbidden_count: int) -> int:
+    return sum(_restricted_derangement_terms(n, forbidden_count))
+
+
+def _counting_steps(mode: str, values: dict[str, Any], answer: int) -> tuple[str, ...]:
+    if mode == "multinomial":
+        total = values["total"]
+        parts = values["parts"]
+        numerator = math.factorial(total)
+        denominator = math.prod(math.factorial(part) for part in parts)
+        return (
+            step_text("multinomial_numerator", total=total, value=numerator),
+            step_text("multinomial_denominator", parts=parts, value=denominator),
+            step_text("multinomial_count", value=answer),
+        )
+    if mode == "derangement":
+        count = values["count"]
+        forbidden_count = len(values["forbidden_positions"])
+        terms = _restricted_derangement_terms(count, forbidden_count)
+        return (
+            step_text(
+                "derangement_parameters",
+                count=count,
+                forbidden_count=forbidden_count,
+                total_permutations=math.factorial(count),
+            ),
+            step_text("inclusion_exclusion_terms", terms=terms),
+            step_text("valid_permutation_count", value=answer),
+        )
+    limit = values["limit"]
+    primes = values["primes"]
+    union = limit - answer
+    return (
+        step_text("inclusion_exclusion_parameters", limit=limit, primes=primes),
+        step_text("divisible_union", value=union),
+        step_text("coprime_count", value=answer),
     )
 
 
@@ -89,7 +129,7 @@ class CombinatorialCountingGenerator(L2SpecGenerator):
             "inputs": inputs,
             "answer_schema": {"kind": "exact_int", "minimum": 0},
         }
-        return spec, str(answer), (), key
+        return spec, str(answer), _counting_steps(mode, inputs, answer), key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

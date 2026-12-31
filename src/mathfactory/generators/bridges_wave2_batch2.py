@@ -8,6 +8,7 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, fraction_text, polynomial_text
 
 _ROTATIONS = (
@@ -114,7 +115,19 @@ class QuantumMeasurementGenerator(L2SpecGenerator):
             f":basis={tuple(tuple(vector) for vector in spec['inputs']['basis'])}"
             f":psi={tuple(state)}"
         )
-        return spec, answer, (), structure_key
+        steps = (
+            step_text(
+                "spectral_data",
+                eigenvalues=[str(value) for value in eigenvalues],
+                state=state,
+            ),
+            step_text(
+                "measurement_probabilities",
+                probabilities=[fraction_text(value) for value in probabilities],
+            ),
+            step_text("expectation", expectation=fraction_text(expectation)),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]
@@ -388,7 +401,20 @@ class ChannelHeatCoefficientsGenerator(L2SpecGenerator):
             f"channel_heat:H={height}:mu={viscosity}:k={conductivity}"
             f":G={gradient}:G1={gradient_slope}:U={top_velocity}:T={(cold, hot)}"
         )
-        return spec, answer, (), structure_key
+        velocity_text = [fraction_text(value) for value in velocity]
+        temperature_text = [fraction_text(value) for value in temperature]
+        steps = (
+            step_text("velocity_coefficients", coefficients=velocity_text),
+            step_text("temperature_coefficients", coefficients=temperature_text),
+            step_text(
+                "boundary_conditions",
+                velocity_at_0="0",
+                velocity_at_height=fraction_text(top_velocity),
+                cold=fraction_text(cold),
+                hot=fraction_text(hot),
+            ),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

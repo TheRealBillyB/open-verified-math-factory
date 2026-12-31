@@ -4,9 +4,9 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_exact_int
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -23,10 +23,57 @@ def _is_prime(value: int) -> bool:
     return True
 
 
-def _restricted_derangement(n: int, forbidden_count: int) -> int:
-    return sum(
+def _restricted_derangement_terms(n: int, forbidden_count: int) -> list[int]:
+    return [
         (-1) ** fixed * math.comb(forbidden_count, fixed) * math.factorial(n - fixed)
         for fixed in range(forbidden_count + 1)
+    ]
+
+
+def _restricted_derangement(n: int, forbidden_count: int) -> int:
+    return sum(_restricted_derangement_terms(n, forbidden_count))
+
+
+def _expected_steps(
+    mode: str,
+    values: dict[str, object],
+    expected: int,
+) -> tuple[str, ...]:
+    if mode == "multinomial":
+        total = values["total"]
+        parts = values["parts"]
+        assert isinstance(total, int) and isinstance(parts, list)
+        numerator = math.factorial(total)
+        denominator = math.prod(math.factorial(part) for part in parts)
+        return (
+            step_text("multinomial_numerator", total=total, value=numerator),
+            step_text("multinomial_denominator", parts=parts, value=denominator),
+            step_text("multinomial_count", value=expected),
+        )
+    if mode == "derangement":
+        count = values["count"]
+        forbidden_positions = values["forbidden_positions"]
+        assert isinstance(count, int) and isinstance(forbidden_positions, list)
+        forbidden_count = len(forbidden_positions)
+        terms = _restricted_derangement_terms(count, forbidden_count)
+        return (
+            step_text(
+                "derangement_parameters",
+                count=count,
+                forbidden_count=forbidden_count,
+                total_permutations=math.factorial(count),
+            ),
+            step_text("inclusion_exclusion_terms", terms=terms),
+            step_text("valid_permutation_count", value=expected),
+        )
+    limit = values["limit"]
+    primes = values["primes"]
+    assert isinstance(limit, int) and isinstance(primes, list)
+    union = limit - expected
+    return (
+        step_text("inclusion_exclusion_parameters", limit=limit, primes=primes),
+        step_text("divisible_union", value=union),
+        step_text("coprime_count", value=expected),
     )
 
 
@@ -75,18 +122,21 @@ class CombinatorialCountingVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         mode, values = self._parse_spec(spec)
         candidate = parse_exact_int(candidate_answer)
         expected = _expected_count(mode, values)
         if candidate != expected:
             raise CandidateParseError("incorrect combinatorial count")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _expected_steps(mode, values, expected),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("combinatorial_formula_verified",),
+            verification_level=level,
+            checks=("combinatorial_formula_verified", *step_checks),
         )
 
     @staticmethod

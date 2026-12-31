@@ -6,6 +6,7 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 
 @register_generator
@@ -59,7 +60,20 @@ class LogicSatGenerator:
         structure_key = (
             f"logic_sat:n={variable_count}:clauses={json.dumps(clauses, separators=(',', ':'))}"
         )
-        return spec, answer, (), structure_key
+        assignment = [planted[f"x{index}"] for index in range(variable_count)]
+        literal_values = [
+            [planted[f"x{variable}"] == polarity for variable, polarity in clause]
+            for clause in clauses
+        ]
+        steps = (
+            step_text("witness", assignment=assignment),
+            step_text("literal_values", clauses=literal_values),
+            step_text(
+                "satisfied_clauses",
+                count=sum(1 for values in literal_values if any(values)),
+            ),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         clauses = spec["inputs"]["clauses"]

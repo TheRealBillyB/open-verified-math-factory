@@ -151,6 +151,13 @@ differences, Hamiltonian mechanics, and quantum perturbation theory. The
 collection now has 171 structure families, 350 registered variants, and 150
 three-character sub-branches.
 
+### L3 Upgrade Batch 1 (Implemented; Pending Independent Review)
+See [L3_UPGRADE_BATCH1.md](L3_UPGRADE_BATCH1.md) for the first 21-family
+upgrade from L2-only verification to canonical L3 solution steps. The batch
+covers 43 variants, including inverse and error-detection framings, and raises
+L3 coverage from 218 to 261 of 350 registered variants without changing specs,
+answers, structure keys, or prompts.
+
 ---
 
 ## Wave 3: Tier 2 Natural-Language & CoT Enrichment

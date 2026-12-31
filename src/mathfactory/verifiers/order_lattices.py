@@ -4,9 +4,9 @@ from collections.abc import Mapping, Sequence
 from math import gcd
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -20,7 +20,6 @@ class DivisibilityLatticeVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         n, universe, a, b = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {"join", "meet"}:
@@ -39,12 +38,18 @@ class DivisibilityLatticeVerifier(SpecVerifierBase):
         if join != a * b // gcd(a, b) or meet != gcd(a, b):
             raise CandidateParseError("candidate does not match exact arithmetic")
 
+        expected_steps = (
+            step_text("common_divisors", values=common_divisors),
+            step_text("common_multiples", values=common_multiples),
+            step_text("join_meet", join=expected_join, meet=expected_meet),
+        )
+        verification_level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("lattice_valid", "join_meet_verified"),
+            verification_level=verification_level,
+            checks=("lattice_valid", "join_meet_verified", *step_checks),
         )
 
     @staticmethod

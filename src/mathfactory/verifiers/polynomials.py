@@ -1,17 +1,18 @@
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 import sympy as sp
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import (
     CandidateParseError,
     parse_json_answer,
     parse_sympy_expression,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -25,7 +26,6 @@ class PolynomialRootsVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         expression, degree = self._parse_spec(spec)
         roots = parse_json_answer(candidate_answer)
         if not isinstance(roots, list) or len(roots) != degree:
@@ -42,12 +42,58 @@ class PolynomialRootsVerifier(SpecVerifierBase):
         if sp.expand(product - expression) != 0:
             raise CandidateParseError("candidate roots do not reconstruct the polynomial")
 
+        expected_steps = self._derive_steps(expression, degree)
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("polynomial_valid", "roots_reconstruct_polynomial"),
+            verification_level=level,
+            checks=("polynomial_valid", "roots_reconstruct_polynomial", *step_checks),
+        )
+
+    @staticmethod
+    def _derive_steps(expression: sp.Expr, degree: int) -> tuple[str, ...]:
+        x = sp.Symbol("x")
+        leading_coefficient = int(sp.Poly(expression, x).LC())
+        roots: list[int] = []
+        for factor, multiplicity in sp.factor_list(expression, x)[1]:
+            factor_roots = sp.Poly(factor, x).all_roots()
+            if len(factor_roots) != 1:
+                raise CandidateParseError("polynomial roots must be integers")
+            root = sp.simplify(factor_roots[0])
+            if not root.is_Integer:
+                raise CandidateParseError("polynomial roots must be integers")
+            roots.extend([int(root)] * multiplicity)
+        if len(roots) != degree:
+            raise CandidateParseError("polynomial factorization does not match the degree")
+        roots.sort()
+        counts = Counter(roots)
+        factor_data = [
+            {
+                "factor": sp.sstr(x - root),
+                "root": root,
+                "multiplicity": multiplicity,
+            }
+            for root, multiplicity in sorted(counts.items())
+        ]
+        return (
+            step_text(
+                "polynomial_factorization",
+                leading_coefficient=leading_coefficient,
+                factors=factor_data,
+            ),
+            step_text(
+                "root_substitution",
+                substitutions=[
+                    {
+                        "root": root,
+                        "value": sp.sstr(sp.expand(expression.subs(x, root))),
+                    }
+                    for root in sorted(counts)
+                ],
+                roots=roots,
+            ),
         )
 
     @staticmethod

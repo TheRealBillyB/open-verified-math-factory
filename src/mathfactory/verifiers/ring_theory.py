@@ -5,9 +5,9 @@ from itertools import product
 from math import prod
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 
 
@@ -51,7 +51,6 @@ class RingIdempotentsVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         modulus = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, list):
@@ -67,12 +66,27 @@ class RingIdempotentsVerifier(SpecVerifierBase):
         expected = _crt_idempotents(factors)
         if candidate != expected:
             raise CandidateParseError("candidate does not list all idempotents")
+        checks = [[value, value * value, value * value % modulus] for value in expected]
+        expected_steps = (
+            step_text("squarefree_factorization", modulus=modulus, primes=factors),
+            step_text(
+                "idempotent_multiplication_checks",
+                modulus=modulus,
+                checks=checks,
+            ),
+            step_text("idempotents", modulus=modulus, values=expected),
+        )
+        verification_level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("squarefree_crt_decomposition", "all_idempotents_verified"),
+            verification_level=verification_level,
+            checks=(
+                "squarefree_crt_decomposition",
+                "all_idempotents_verified",
+                *step_checks,
+            ),
         )
 
     @staticmethod

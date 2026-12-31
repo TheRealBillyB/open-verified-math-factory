@@ -6,6 +6,7 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 
 @register_generator
@@ -29,17 +30,19 @@ class PermutationOrderGenerator:
         permutation = list(range(n))
         rng.shuffle(permutation)
         seen: set[int] = set()
+        cycles: list[list[int]] = []
         cycle_lengths = []
         for start in range(n):
             if start in seen:
                 continue
-            length = 0
+            cycle: list[int] = []
             current = start
             while current not in seen:
                 seen.add(current)
-                length += 1
+                cycle.append(current)
                 current = permutation[current]
-            cycle_lengths.append(length)
+            cycles.append(cycle)
+            cycle_lengths.append(len(cycle))
         order = 1
         for length in cycle_lengths:
             order = lcm(order, length)
@@ -50,7 +53,12 @@ class PermutationOrderGenerator:
             "answer_schema": {"kind": "exact_int", "minimum": 1},
         }
         structure_key = f"permutation_order:n={n}:permutation={tuple(permutation)}"
-        return spec, str(order), (), structure_key
+        steps = (
+            step_text("cycles", cycles=cycles),
+            step_text("cycle_lengths", lengths=cycle_lengths),
+            step_text("lcm", value=order),
+        )
+        return spec, str(order), steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         permutation = spec["inputs"]["permutation"]

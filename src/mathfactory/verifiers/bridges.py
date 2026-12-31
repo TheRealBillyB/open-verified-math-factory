@@ -16,8 +16,52 @@ from ..verification import (
     matrix_from_json,
     parse_json_answer,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
 from .wave2_common import parse_bounded_fraction
+
+
+def _matrix_expression_entries(matrix: sp.Matrix) -> list[list[str]]:
+    return [
+        [sp.sstr(sp.cancel(matrix[row, column])) for column in range(matrix.cols)]
+        for row in range(matrix.rows)
+    ]
+
+
+def _linear_ode_steps(
+    matrix: sp.Matrix,
+    initial: sp.Matrix,
+) -> tuple[str, ...]:
+    t = sp.Symbol("t")
+    exponential = (matrix * t).exp()
+    solution = exponential * initial
+    matrix_values = [[int(matrix[row, column]) for column in range(2)] for row in range(2)]
+    initial_values = [int(value) for value in initial]
+    return (
+        step_text(
+            "matrix_exponential",
+            A=matrix_values,
+            variable="t",
+            value=_matrix_expression_entries(exponential),
+        ),
+        step_text(
+            "closed_form_solution",
+            initial=initial_values,
+            value=_matrix_expression_entries(solution),
+        ),
+    )
+
+
+def _random_walk_steps(degrees: list[int]) -> tuple[str, ...]:
+    total_degree = sum(degrees)
+    stationary = [Fraction(value, total_degree) for value in degrees]
+    return (
+        step_text("degrees", degrees=degrees, total_degree=total_degree),
+        step_text(
+            "stationary_distribution",
+            distribution=[str(value) for value in stationary],
+        ),
+    )
 
 
 def _fraction(value: object) -> Fraction:
@@ -43,7 +87,6 @@ class LinearOdeSystemVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         matrix, initial = self._parse_spec(spec)
         candidate = matrix_from_json(candidate_answer, rows=2, columns=1)
         t = sp.Symbol("t")
@@ -63,12 +106,20 @@ class LinearOdeSystemVerifier(SpecVerifierBase):
         ):
             if not expressions_equivalent(actual, expected):
                 raise CandidateParseError("candidate does not satisfy the initial condition")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _linear_ode_steps(matrix, initial),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("system_residual_zero", "initial_condition_satisfied"),
+            verification_level=level,
+            checks=(
+                "system_residual_zero",
+                "initial_condition_satisfied",
+                *step_checks,
+            ),
         )
 
     @staticmethod
@@ -115,7 +166,6 @@ class RandomWalkStationaryVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         n, edges = self._parse_spec(spec)
         adjacency = [[] for _ in range(n)]
         for u, v in edges:
@@ -143,12 +193,13 @@ class RandomWalkStationaryVerifier(SpecVerifierBase):
             )
             if distribution[target] != expected:
                 raise CandidateParseError("candidate is not stationary for the random walk")
+        level, step_checks = verify_optional_steps(steps, _random_walk_steps(degree))
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("graph_connected", "stationary_equations_satisfied"),
+            verification_level=level,
+            checks=("graph_connected", "stationary_equations_satisfied", *step_checks),
         )
 
     @staticmethod

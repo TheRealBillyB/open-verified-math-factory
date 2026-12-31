@@ -5,6 +5,7 @@ import random
 from typing import Any
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator
 
 _PRIMES = (2, 3, 5, 7, 11, 13)
@@ -92,7 +93,16 @@ class PolynomialRingDivisionGenerator(L2SpecGenerator):
             separators=(",", ":"),
         )
         structure_key = f"polynomial_ring_division:p={prime}:A={tuple(dividend)}:B={tuple(divisor)}"
-        return spec, answer, (), structure_key
+        steps = (
+            step_text(
+                "polynomial_division",
+                prime=prime,
+                quotient=quotient,
+                remainder=remainder,
+            ),
+            step_text("monic_gcd", prime=prime, gcd=gcd),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

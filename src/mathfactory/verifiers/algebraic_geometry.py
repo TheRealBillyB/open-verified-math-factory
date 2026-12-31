@@ -4,11 +4,11 @@ from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
-from ..models import VerificationLevel
 from ..registry import register_verifier
 from ..verification import CandidateParseError, parse_json_answer
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
-from .wave2_common import fraction_value
+from .wave2_common import fraction_text, fraction_value
 
 
 @register_verifier
@@ -21,7 +21,6 @@ class PlaneCurveTangentVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         degree, a, b, x0, y0 = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {"slope", "intercept"}:
@@ -34,12 +33,30 @@ class PlaneCurveTangentVerifier(SpecVerifierBase):
         expected_intercept = y0 - expected_slope * x0
         if slope != expected_slope or intercept != expected_intercept:
             raise CandidateParseError("candidate is not the tangent line")
+        gradient = [-(degree * x0 ** (degree - 1) + a), 2 * y0]
+        line_value = expected_slope * x0 + expected_intercept
+        expected_steps = (
+            step_text(
+                "tangent_gradient",
+                point=[x0, y0],
+                gradient=gradient,
+                slope=fraction_text(expected_slope),
+            ),
+            step_text(
+                "tangent_line_evaluation",
+                point=[x0, y0],
+                line_value=fraction_text(line_value),
+                intercept=fraction_text(expected_intercept),
+                residual=fraction_text(line_value - y0),
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("point_on_curve", "tangent_equation_verified"),
+            verification_level=level,
+            checks=("point_on_curve", "tangent_equation_verified", *step_checks),
         )
 
     @staticmethod

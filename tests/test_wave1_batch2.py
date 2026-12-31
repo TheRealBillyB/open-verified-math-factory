@@ -120,7 +120,10 @@ def test_batch2_verification_and_rlvr_round_trip(generator_id: str) -> None:
         problem.solution_steps,
     )
     assert verification.passed, verification.errors
-    assert verification.verification_level is VerificationLevel.L2_ANSWER_SYMBOLIC
+    if problem.solution_steps:
+        assert verification.verification_level is VerificationLevel.L3_STEPS_SYMBOLIC
+    else:
+        assert verification.verification_level is VerificationLevel.L2_ANSWER_SYMBOLIC
 
     mutant = _mutated_candidate(problem)
     assert not verifier.verify(problem, mutant).passed
@@ -144,7 +147,9 @@ def test_batch2_verification_and_rlvr_round_trip(generator_id: str) -> None:
         row.final_answer,
         steps=row.solution_steps,
     )
-    assert details["verification_level"] == "L2_ANSWER_SYMBOLIC"
+    assert details["verification_level"] == (
+        "L3_STEPS_SYMBOLIC" if row.solution_steps else "L2_ANSWER_SYMBOLIC"
+    )
     assert not verify_answer(row.to_dict(), row.final_answer, steps=("bogus step",))
 
 

@@ -15,8 +15,9 @@ from ..verification import (
     parse_json_answer,
     parse_sympy_expression,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
-from .wave2_common import fraction_value, trig_expression_zero
+from .wave2_common import fraction_text, fraction_value, trig_expression_zero
 
 
 def _matrix_value(value: object) -> Fraction:
@@ -33,7 +34,6 @@ class QuantumMeasurementVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         hamiltonian, basis, state = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -87,12 +87,32 @@ class QuantumMeasurementVerifier(SpecVerifierBase):
             raise CandidateParseError("incorrect measurement probabilities")
         if expectation != expected_expectation:
             raise CandidateParseError("incorrect expectation")
+        expected_steps = (
+            step_text(
+                "spectral_data",
+                eigenvalues=[fraction_text(value) for value in eigenvalues],
+                state=state,
+            ),
+            step_text(
+                "measurement_probabilities",
+                probabilities=[fraction_text(value) for value in expected_probabilities],
+            ),
+            step_text(
+                "expectation",
+                expectation=fraction_text(expected_expectation),
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("eigenbasis_verified", "measurement_probabilities_verified"),
+            verification_level=level,
+            checks=(
+                "eigenbasis_verified",
+                "measurement_probabilities_verified",
+                *step_checks,
+            ),
         )
 
     @staticmethod
@@ -236,7 +256,6 @@ class ChannelHeatCoefficientsVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         height, viscosity, conductivity, gradient, gradient_slope, top_velocity, cold, hot = (
             self._parse_spec(spec)
         )
@@ -280,15 +299,34 @@ class ChannelHeatCoefficientsVerifier(SpecVerifierBase):
             raise CandidateParseError("cold boundary is not satisfied")
         if not expressions_equivalent(profile.subs(y, height), sp.Integer(hot)):
             raise CandidateParseError("hot boundary is not satisfied")
+        expected_steps = (
+            step_text(
+                "velocity_coefficients",
+                coefficients=[fraction_text(value) for value in velocity],
+            ),
+            step_text(
+                "temperature_coefficients",
+                coefficients=[fraction_text(value) for value in temperature],
+            ),
+            step_text(
+                "boundary_conditions",
+                velocity_at_0="0",
+                velocity_at_height=fraction_text(top_velocity),
+                cold=fraction_text(cold),
+                hot=fraction_text(hot),
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
+            verification_level=level,
             checks=(
                 "poiseuille_profile_verified",
                 "viscous_dissipation_profile_verified",
                 "boundary_conditions_verified",
+                *step_checks,
             ),
         )
 

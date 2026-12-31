@@ -14,6 +14,7 @@ from ..verification import (
     parse_json_answer,
     parse_sympy_expression,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .combinatorics_counting import (
     CombinatorialCountingVerifier,
     _inclusion_exclusion_count,
@@ -74,6 +75,134 @@ def _json_exact_equal(candidate: object, expected: object) -> bool:
     return False
 
 
+def _step_number(value: int | Fraction) -> int | str:
+    fraction = value if isinstance(value, Fraction) else Fraction(value)
+    if fraction.denominator == 1:
+        return fraction.numerator
+    return f"{fraction.numerator}/{fraction.denominator}"
+
+
+def _error_detection_steps(
+    labels: list[str],
+    expected_values: list[Any],
+    derivation: list[Mapping[str, Any]],
+) -> tuple[str, ...]:
+    steps = []
+    flawed_index = None
+    for index, (label, expected, step) in enumerate(
+        zip(labels, expected_values, derivation, strict=True)
+    ):
+        observed = step["value"]
+        matches = observed == expected
+        if not matches:
+            flawed_index = index
+        steps.append(
+            step_text(
+                "check_intermediate",
+                index=index,
+                label=label,
+                expected=expected,
+                observed=observed,
+                matches=matches,
+            )
+        )
+    if flawed_index is None:
+        raise CandidateParseError("derivation must contain exactly one flaw")
+    steps.append(
+        step_text(
+            "identify_flaw",
+            flawed_step=flawed_index,
+            observed=derivation[flawed_index]["value"],
+            corrected_value=expected_values[flawed_index],
+        )
+    )
+    steps.append(step_text("verify_corrected_computation", corrected_values=expected_values))
+    return tuple(steps)
+
+
+def _inverse_linear_system_steps(
+    mode: str,
+    matrix: list[list[int]],
+    rhs: list[int],
+    solution: list[Fraction],
+    row: int,
+    column: int | None,
+    answer: int,
+) -> tuple[str, ...]:
+    size = len(matrix)
+    if mode == "matrix_entry":
+        if column is None:
+            raise CandidateParseError("matrix-entry recovery requires a column")
+        terms = []
+        known_sum = Fraction(0)
+        for index in range(size):
+            if index == column:
+                continue
+            coefficient = matrix[row][index]
+            product = coefficient * solution[index]
+            known_sum += product
+            terms.append(
+                [
+                    index,
+                    coefficient,
+                    _step_number(solution[index]),
+                    _step_number(product),
+                ]
+            )
+        substitution = step_text(
+            "substitute_target_solution",
+            mode=mode,
+            row=row,
+            missing_column=column,
+            terms=terms,
+            known_sum=_step_number(known_sum),
+            rhs=rhs[row],
+        )
+        recovery = step_text(
+            "recover_matrix_entry",
+            row=row,
+            column=column,
+            numerator=_step_number(Fraction(rhs[row]) - known_sum),
+            denominator=_step_number(solution[column]),
+            value=answer,
+        )
+    else:
+        terms = []
+        recovered = Fraction(0)
+        for index in range(size):
+            coefficient = matrix[row][index]
+            product = coefficient * solution[index]
+            recovered += product
+            terms.append(
+                [
+                    index,
+                    coefficient,
+                    _step_number(solution[index]),
+                    _step_number(product),
+                ]
+            )
+        substitution = step_text(
+            "substitute_target_solution",
+            mode=mode,
+            row=row,
+            terms=terms,
+            recovered_rhs=_step_number(recovered),
+        )
+        recovery = step_text("recover_rhs_entry", row=row, value=answer)
+    residuals = []
+    for row_index in range(size):
+        total = sum(
+            (
+                matrix[row_index][column_index] * solution[column_index]
+                for column_index in range(size)
+            ),
+            Fraction(0),
+        )
+        residuals.append(_step_number(total - rhs[row_index]))
+    verification = step_text("verify_target_solution", residuals=residuals)
+    return substitution, recovery, verification
+
+
 @register_verifier
 class InverseLinearSystemVerifier(SpecVerifierBase):
     verifier_id = "msc15_linear_system_inverse_verifier_v1"
@@ -84,7 +213,6 @@ class InverseLinearSystemVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         inputs = _inputs_for(spec, "inverse_linear_system")
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {"value"}:
@@ -124,6 +252,7 @@ class InverseLinearSystemVerifier(SpecVerifierBase):
         row_index = _integer(inputs.get("row"), label="row")
         if not 0 <= row_index < size:
             raise CandidateParseError("row is out of range")
+        column: int | None = None
         if mode == "matrix_entry":
             column = _integer(inputs.get("column"), label="column")
             if (
@@ -164,12 +293,28 @@ class InverseLinearSystemVerifier(SpecVerifierBase):
             reconstructed = sum(matrix[row][column] * solution[column] for column in range(size))
             if reconstructed != rhs[row]:
                 raise CandidateParseError("target solution is inconsistent")
+        if any(value is None for value in rhs):
+            raise CandidateParseError("b still has a missing entry")
+        completed_matrix = [[value for value in row if value is not None] for row in matrix]
+        completed_rhs = [value for value in rhs if value is not None]
+        level, step_checks = verify_optional_steps(
+            steps,
+            _inverse_linear_system_steps(
+                mode,
+                completed_matrix,
+                completed_rhs,
+                solution,
+                row_index,
+                column if mode == "matrix_entry" else None,
+                answer,
+            ),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("inverse_parameter_unique", "target_solution_verified"),
+            verification_level=level,
+            checks=("inverse_parameter_unique", "target_solution_verified", *step_checks),
         )
 
 
@@ -374,7 +519,6 @@ class ErrorDetectionCombinatorialVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         inputs = _inputs_for(spec, "error_detection_combinatorial_counting")
         base_inputs = {key: value for key, value in inputs.items() if key != "derivation"}
         mode, values = CombinatorialCountingVerifier._parse_spec(
@@ -458,12 +602,16 @@ class ErrorDetectionCombinatorialVerifier(SpecVerifierBase):
             raise CandidateParseError("corrected_value must be an integer")
         if flawed_step != mismatches[0] or corrected != expected_values[flawed_step]:
             raise CandidateParseError("incorrect flaw diagnosis or correction")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _error_detection_steps(expected_labels, expected_values, derivation),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("flaw_localized", "corrected_value_verified"),
+            verification_level=level,
+            checks=("flaw_localized", "corrected_value_verified", *step_checks),
         )
 
 
@@ -477,7 +625,6 @@ class ErrorDetectionPolynomialRingVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         inputs = _inputs_for(spec, "error_detection_polynomial_ring")
         base_inputs = {key: value for key, value in inputs.items() if key != "derivation"}
         prime, dividend, divisor = PolynomialRingDivisionVerifier._parse_spec(
@@ -528,12 +675,16 @@ class ErrorDetectionPolynomialRingVerifier(SpecVerifierBase):
             or corrected != expected_values[flawed_step]
         ):
             raise CandidateParseError("incorrect flaw diagnosis or correction")
+        level, step_checks = verify_optional_steps(
+            steps,
+            _error_detection_steps(expected_labels, expected_values, derivation),
+        )
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("flaw_localized", "corrected_coefficients_verified"),
+            verification_level=level,
+            checks=("flaw_localized", "corrected_coefficients_verified", *step_checks),
         )
 
 

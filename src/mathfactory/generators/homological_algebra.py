@@ -7,6 +7,7 @@ from typing import Any
 import sympy as sp
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator
 
 
@@ -59,6 +60,16 @@ def _betti_numbers(dimensions: list[int], maps: list[sp.Matrix]) -> list[int]:
     return betti
 
 
+def _rank_data(
+    dimensions: list[int],
+    maps: list[sp.Matrix],
+) -> tuple[list[int], list[int], list[int]]:
+    ranks = [matrix.rank() for matrix in maps]
+    incoming_ranks = [0, *ranks]
+    outgoing_ranks = [*ranks, 0]
+    return ranks, incoming_ranks, outgoing_ranks
+
+
 @register_generator
 class ChainComplexHomologyGenerator(L2SpecGenerator):
     generator_id = "msc18_chain_complex_homology_v1"
@@ -96,12 +107,17 @@ class ChainComplexHomologyGenerator(L2SpecGenerator):
             )
         maps = [maps_reversed[degree] for degree in range(1, top_degree + 1)]
         betti = _betti_numbers(dimensions, maps)
+        maps_data = [_matrix_data(matrix) for matrix in maps]
+        ranks, incoming_ranks, outgoing_ranks = _rank_data(dimensions, maps)
+        composition_data = [
+            _matrix_data(left * right) for left, right in zip(maps, maps[1:], strict=False)
+        ]
         spec = {
             "spec_version": 1,
             "task_type": "chain_complex_homology",
             "inputs": {
                 "dimensions": dimensions,
-                "maps": [_matrix_data(matrix) for matrix in maps],
+                "maps": maps_data,
             },
             "answer_schema": {
                 "kind": "json_object",
@@ -117,7 +133,32 @@ class ChainComplexHomologyGenerator(L2SpecGenerator):
         structure_key = (
             f"chain_complex:dimensions={tuple(dimensions)}:maps={_maps_key(spec['inputs']['maps'])}"
         )
-        return spec, answer, (), structure_key
+        steps = (
+            step_text(
+                "boundary_matrices",
+                dimensions=dimensions,
+                maps=maps_data,
+            ),
+            step_text(
+                "boundary_compositions",
+                products=composition_data,
+            ),
+            step_text(
+                "boundary_ranks",
+                ranks=ranks,
+                kernel_dimensions=[
+                    dimensions[index + 1] - rank for index, rank in enumerate(ranks)
+                ],
+            ),
+            step_text(
+                "betti_numbers",
+                dimensions=dimensions,
+                incoming_ranks=incoming_ranks,
+                outgoing_ranks=outgoing_ranks,
+                betti_numbers=betti,
+            ),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

@@ -11,6 +11,38 @@ import sympy as sp
 from ..dedup import canonical_sympy_structure
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
+
+
+def _matrix_expression_entries(matrix: sp.Matrix) -> list[list[str]]:
+    return [
+        [sp.sstr(sp.cancel(matrix[row, column])) for column in range(matrix.cols)]
+        for row in range(matrix.rows)
+    ]
+
+
+def _linear_ode_steps(
+    matrix: sp.Matrix,
+    initial: sp.Matrix,
+) -> tuple[str, ...]:
+    t = sp.Symbol("t")
+    exponential = (matrix * t).exp()
+    solution = exponential * initial
+    matrix_values = [[int(matrix[row, column]) for column in range(2)] for row in range(2)]
+    initial_values = [int(value) for value in initial]
+    return (
+        step_text(
+            "matrix_exponential",
+            A=matrix_values,
+            variable="t",
+            value=_matrix_expression_entries(exponential),
+        ),
+        step_text(
+            "closed_form_solution",
+            initial=initial_values,
+            value=_matrix_expression_entries(solution),
+        ),
+    )
 
 
 @register_generator
@@ -78,7 +110,7 @@ class LinearOdeSystemGenerator:
             separators=(",", ":"),
         )
         structure_key = f"la_ode_system:A={canonical_sympy_structure(matrix)}:x0={tuple(x0)}"
-        return spec, answer, (), structure_key
+        return spec, answer, _linear_ode_steps(matrix, sp.Matrix(x0)), structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         matrix = spec["inputs"]["A"]
@@ -166,7 +198,14 @@ class RandomWalkStationaryGenerator:
         }
         answer = json.dumps([str(value) for value in stationary], separators=(",", ":"))
         structure_key = f"random_walk_stationary:n={n}:edges={tuple(edge_list)}"
-        return spec, answer, (), structure_key
+        steps = (
+            step_text("degrees", degrees=degree, total_degree=total_degree),
+            step_text(
+                "stationary_distribution",
+                distribution=[str(value) for value in stationary],
+            ),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         edges = spec["inputs"]["edges"]

@@ -6,6 +6,7 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 
 def _trim(values: list[int], prime: int) -> list[int]:
@@ -58,6 +59,123 @@ def _power_mod(
         base = _multiply_mod(base, base, modulus, prime)
         remaining //= 2
     return result
+
+
+def _multiply_raw(left: list[int], right: list[int], prime: int) -> list[int]:
+    product = [0] * (len(left) + len(right) - 1)
+    for i, a in enumerate(left):
+        for j, b in enumerate(right):
+            product[i + j] = (product[i + j] + a * b) % prime
+    return _trim(product, prime)
+
+
+def _subtract_multiple(
+    left: list[int],
+    multiplier: list[int],
+    right: list[int],
+    prime: int,
+) -> list[int]:
+    product = _multiply_raw(multiplier, right, prime)
+    size = max(len(left), len(product))
+    result = [0] * size
+    for index in range(size):
+        left_value = left[index] if index < len(left) else 0
+        product_value = product[index] if index < len(product) else 0
+        result[index] = (left_value - product_value) % prime
+    return _trim(result, prime)
+
+
+def _divmod_general(
+    dividend: list[int],
+    divisor: list[int],
+    prime: int,
+) -> tuple[list[int], list[int]]:
+    remainder = _trim(dividend, prime)
+    divisor = _trim(divisor, prime)
+    if divisor == [0]:
+        raise ValueError("polynomial division by zero")
+    inverse_leading = pow(divisor[-1], -1, prime)
+    quotient = [0] * max(1, len(remainder) - len(divisor) + 1)
+    while len(remainder) >= len(divisor) and remainder != [0]:
+        shift = len(remainder) - len(divisor)
+        coefficient = remainder[-1] * inverse_leading % prime
+        quotient[shift] = coefficient
+        for index, value in enumerate(divisor):
+            remainder[index + shift] = (remainder[index + shift] - coefficient * value) % prime
+        remainder = _trim(remainder, prime)
+    return _trim(quotient, prime), remainder
+
+
+def _inverse_steps(
+    modulus: list[int],
+    element: list[int],
+    prime: int,
+) -> tuple[list[int], tuple[str, ...]]:
+    old_remainder, remainder = _trim(list(modulus), prime), _trim(list(element), prime)
+    old_element_coefficient, element_coefficient = [0], [1]
+    old_modulus_coefficient, modulus_coefficient = [1], [0]
+    rounds: list[dict[str, object]] = []
+    while remainder != [0]:
+        quotient, next_remainder = _divmod_general(old_remainder, remainder, prime)
+        rounds.append(
+            {
+                "dividend": old_remainder,
+                "divisor": remainder,
+                "quotient": quotient,
+                "remainder": next_remainder,
+            }
+        )
+        old_remainder, remainder = remainder, next_remainder
+        old_element_coefficient, element_coefficient = (
+            element_coefficient,
+            _subtract_multiple(
+                old_element_coefficient,
+                quotient,
+                element_coefficient,
+                prime,
+            ),
+        )
+        old_modulus_coefficient, modulus_coefficient = (
+            modulus_coefficient,
+            _subtract_multiple(
+                old_modulus_coefficient,
+                quotient,
+                modulus_coefficient,
+                prime,
+            ),
+        )
+    if len(old_remainder) != 1:
+        raise ValueError("field element and modulus are not coprime")
+    scale = pow(old_remainder[0], -1, prime)
+    bezout_element = _trim(
+        [value * scale % prime for value in old_element_coefficient],
+        prime,
+    )
+    bezout_modulus = _trim(
+        [value * scale % prime for value in old_modulus_coefficient],
+        prime,
+    )
+    inverse = _reduce(bezout_element, modulus, prime)
+    inverse = (inverse + [0] * len(modulus))[: len(modulus) - 1]
+    product = _multiply_mod(element, inverse, modulus, prime)
+    if product != [1]:
+        raise ValueError("extended-Euclid inverse failed its product check")
+    steps = (
+        step_text("extended_euclid", rounds=rounds),
+        step_text(
+            "bezout_identity",
+            gcd=1,
+            element_coefficient=bezout_element,
+            modulus_coefficient=bezout_modulus,
+        ),
+        step_text(
+            "modulus_reduction",
+            coefficient=bezout_element,
+            inverse=inverse,
+            product=product,
+        ),
+    )
+    return inverse, steps
 
 
 def _is_irreducible(modulus: list[int], prime: int) -> bool:
@@ -145,6 +263,9 @@ class FiniteFieldInverseGenerator:
             element[rng.randrange(degree)] = rng.randrange(1, p)
         inverse = _power_mod(element, p**degree - 2, modulus, p)
         inverse = (inverse + [0] * degree)[:degree]
+        euclid_inverse, steps = _inverse_steps(modulus, element, p)
+        if euclid_inverse != inverse:
+            raise ValueError("inverse derivations disagree")
         spec = {
             "spec_version": 1,
             "task_type": "finite_field_inverse",
@@ -163,7 +284,7 @@ class FiniteFieldInverseGenerator:
         structure_key = (
             f"finite_field_inverse:p={p}:modulus={tuple(modulus)}:element={tuple(element)}"
         )
-        return spec, answer, (), structure_key
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

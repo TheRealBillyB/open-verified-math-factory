@@ -245,3 +245,28 @@ def test_depth_batch6_registry_counts() -> None:
     assert set(_all_generator_ids()).issubset(registered)
     assert len({create_generator(gid).structure_family for gid in registered}) == 171
     assert len({code[:3] for gid in registered for code in create_generator(gid).msc_codes}) == 150
+
+
+def test_measure_preserving_orbits_have_difficulty_scaled_length() -> None:
+    for generator_id in (
+        "msc28_measure_preserving_v1",
+        "msc28_measure_preserving_word_v1",
+    ):
+        generator = create_generator(generator_id)
+        for difficulty in range(1, 11):
+            for index in range(20):
+                problem = generator.generate(
+                    rng_for(derive_seed(126, generator.seed_scope, index)),
+                    difficulty,
+                )
+                steps = problem.problem_spec["inputs"]["orbit_steps"]
+                assert steps >= max(2, difficulty // 2)
+                answer = json.loads(problem.final_answer)
+                assert len(answer["orbit"]) == steps + 1
+
+
+def test_elliptic_fd_word_uses_grammatical_article() -> None:
+    generator = create_generator("msc65_elliptic_fd_word_v1")
+    problem = generator.generate(rng_for(derive_seed(127, generator.seed_scope, 0)), 7)
+    assert "a 5 by 5 lattice" in problem.problem
+    assert "an 5 by 5 lattice" not in problem.problem

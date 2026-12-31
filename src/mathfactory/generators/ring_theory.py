@@ -7,12 +7,30 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 _PRIMES = (2, 3, 5, 7, 11, 13, 17)
 
 
 def _idempotents(n: int) -> list[int]:
     return [value for value in range(n) if value * value % n == value]
+
+
+def _derivation_steps(
+    modulus: int,
+    primes: list[int],
+    values: list[int],
+) -> tuple[str, ...]:
+    checks = [[value, value * value, value * value % modulus] for value in values]
+    return (
+        step_text("squarefree_factorization", modulus=modulus, primes=primes),
+        step_text(
+            "idempotent_multiplication_checks",
+            modulus=modulus,
+            checks=checks,
+        ),
+        step_text("idempotents", modulus=modulus, values=values),
+    )
 
 
 @register_generator
@@ -51,7 +69,8 @@ class RingIdempotentsGenerator:
         }
         answer = json.dumps(values, separators=(",", ":"))
         structure_key = f"ring_idempotents:n={n}:primes={tuple(primes)}"
-        return spec, answer, (), structure_key
+        steps = _derivation_steps(n, primes, values)
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         n = spec["inputs"]["modulus"]

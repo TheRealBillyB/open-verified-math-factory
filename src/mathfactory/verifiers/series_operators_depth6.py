@@ -109,6 +109,10 @@ class CesaroSummabilityVerifier(L3SpecVerifierBase):
             maximum=_MAX_N_TERMS,
         )
         period_length = len(period)
+        if sum(period, Fraction(0)) != 0:
+            raise CandidateParseError("period_values must sum to zero")
+        if not any(period):
+            raise CandidateParseError("period_values must not all be zero")
 
         sequence_terms = [period[index % period_length] for index in range(n_terms)]
         partial_sums: list[Fraction] = []
@@ -121,7 +125,7 @@ class CesaroSummabilityVerifier(L3SpecVerifierBase):
         for index, partial in enumerate(partial_sums):
             cumulative += partial
             cesaro_means.append(cumulative / (index + 1))
-        cesaro_limit = sum(period, Fraction(0)) / period_length
+        cesaro_limit = sum(partial_sums[:period_length], Fraction(0)) / period_length
         limit_text = _text(cesaro_limit)
         limit_identity = f"lim sigma_n = {limit_text}"
         answer = {

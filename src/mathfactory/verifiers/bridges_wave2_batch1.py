@@ -14,8 +14,9 @@ from ..verification import (
     parse_json_answer,
     parse_sympy_expression,
 )
+from .batch4_common import step_text, verify_optional_steps
 from .spec_base import SpecVerifierBase
-from .wave2_common import exact_constant, fraction_value, trig_expression_zero
+from .wave2_common import exact_constant, fraction_text, fraction_value, trig_expression_zero
 
 
 @register_verifier
@@ -28,7 +29,6 @@ class MatrixSchurStabilityVerifier(SpecVerifierBase):
         candidate_answer: str,
         steps: Sequence[str] | None = None,
     ) -> object:
-        self.require_no_steps(steps)
         numerator, scale = self._parse_spec(spec)
         candidate = parse_json_answer(candidate_answer)
         if not isinstance(candidate, dict) or set(candidate) != {
@@ -69,12 +69,39 @@ class MatrixSchurStabilityVerifier(SpecVerifierBase):
                 break
         if candidate["schur_stable"] != stable:
             raise CandidateParseError("incorrect Schur stability classification")
+        expected_steps = (
+            step_text(
+                "scaled_matrix",
+                numerator_matrix=numerator,
+                scale=scale,
+                matrix=[
+                    [fraction_text(Fraction(value, scale)) for value in row] for row in numerator
+                ],
+            ),
+            step_text(
+                "trace_determinant",
+                trace=fraction_text(expected_trace),
+                determinant=fraction_text(expected_determinant),
+            ),
+            step_text(
+                "schur_classification",
+                discriminant=fraction_text(
+                    expected_trace * expected_trace - 4 * expected_determinant
+                ),
+                schur_stable=stable,
+            ),
+        )
+        level, step_checks = verify_optional_steps(steps, expected_steps)
         return self._result(
             passed=True,
             candidate_answer=candidate_answer,
             steps=steps,
-            verification_level=VerificationLevel.L2_ANSWER_SYMBOLIC,
-            checks=("trace_determinant_verified", "eigenvalue_stability_verified"),
+            verification_level=level,
+            checks=(
+                "trace_determinant_verified",
+                "eigenvalue_stability_verified",
+                *step_checks,
+            ),
         )
 
     @staticmethod

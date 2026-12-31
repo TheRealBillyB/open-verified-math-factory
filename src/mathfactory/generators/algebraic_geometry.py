@@ -6,6 +6,7 @@ from fractions import Fraction
 from typing import Any
 
 from ..registry import register_generator
+from .batch4_common import step_text
 from .wave2_common import L2SpecGenerator, fraction_text, polynomial_text
 
 
@@ -55,7 +56,24 @@ class PlaneCurveTangentGenerator(L2SpecGenerator):
             separators=(",", ":"),
         )
         structure_key = f"plane_curve_tangent:d={degree}:a={a}:b={b}:point={(x0, y0)}"
-        return spec, answer, (), structure_key
+        gradient = [-(degree * x0 ** (degree - 1) + a), 2 * y0]
+        line_value = slope * x0 + intercept
+        steps = (
+            step_text(
+                "tangent_gradient",
+                point=[x0, y0],
+                gradient=gradient,
+                slope=fraction_text(slope),
+            ),
+            step_text(
+                "tangent_line_evaluation",
+                point=[x0, y0],
+                line_value=fraction_text(line_value),
+                intercept=fraction_text(intercept),
+                residual=fraction_text(line_value - y0),
+            ),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         values = spec["inputs"]

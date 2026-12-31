@@ -7,6 +7,7 @@ from typing import Any
 
 from ..models import RawProblem
 from ..registry import register_generator
+from .batch4_common import step_text
 
 _PRIME_POOL = (2, 3, 5, 7, 11)
 
@@ -71,7 +72,14 @@ class DivisibilityLatticeGenerator:
         )
         pair = tuple(sorted((a, b)))
         structure_key = f"divisibility_lattice:n={n}:pair={pair}"
-        return spec, answer, (), structure_key
+        common_divisors = [value for value in universe if a % value == 0 and b % value == 0]
+        common_multiples = [value for value in universe if value % a == 0 and value % b == 0]
+        steps = (
+            step_text("common_divisors", values=common_divisors),
+            step_text("common_multiples", values=common_multiples),
+            step_text("join_meet", join=join, meet=meet),
+        )
+        return spec, answer, steps, structure_key
 
     def _render(self, spec: dict[str, Any]) -> str:
         n = spec["inputs"]["n"]
