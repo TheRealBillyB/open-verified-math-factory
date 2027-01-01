@@ -2,7 +2,7 @@
 
 Deterministic synthetic mathematics dataset factory, zero-`eval` RLVR verifier (`mathfactory_rlvr`), and programmatic textbook diagram renderer (`render_diagram`) powering the **[Open Verified Math](https://huggingface.co/datasets/TheRealBillyB/open-verified-math)** dataset on Hugging Face.
 
-- **Dataset (Hugging Face):** [TheRealBillyB/open-verified-math](https://huggingface.co/datasets/TheRealBillyB/open-verified-math) — `1m_text` (1,000,804 rows) and `1m_multimodal` (1,000,997 rows + native PNG/SVG diagrams) live now; `10m` and `50m` presets supported out of the box.
+- **Dataset (Hugging Face):** [TheRealBillyB/open-verified-math](https://huggingface.co/datasets/TheRealBillyB/open-verified-math) — **12,011,801** L3-verified rows live now across `1m_text` (1,000,804 rows), `1m_multimodal` (1,000,997 rows + native PNG/SVG diagrams), and `10m` (10,010,000 rows, ~1.72 GB Parquet, 0 overlap); `50m` preset generating next.
 - **Coverage:** **60 / 60** mathematical MSC2020 top-level branches, **150** three-character sub-branches, **171** structure families, **350** registered variants (symbolic, word-problem, inverse, and error-detection framings, plus multi-branch bridges).
 - **Verification:** **350 / 350 (100%)** emit independently verified canonical JSON `solution_steps` (`L3_STEPS_SYMBOLIC`) using exact rational arithmetic, SymPy, and Z3—with zero `eval(...)` or `sp.sympify(...)` in verifiers, clean `L2_ANSWER_SYMBOLIC` fallback, and **4,761** passing automated tests.
 - **Deduplication & Anti-Leakage:** Three-layer persistent SQLite deduplication (exact SHA-256, 64-bit SimHash, AST-canonical `structure_hash`) with structure-locked `train`/`test` splits (`0` structural overlap).
